@@ -100,12 +100,18 @@ The container runs 24/7 in the background with Playwright Firefox and the Web Da
 
 ## Telegram Bot Commands
 
+### User Commands
 | Command | Description |
 |---|---|
+| `/start` | Claim admin (if first run) or request access |
+| `/join <code>` | Redeem private invite code for instant access |
+| `/alert <movie> [\| theatre] [\| format]` | Create / update a ticket alert |
+| `/my_alerts` | View your active ticket alert rules |
+| `/movies` | List active movies currently playing in Hyderabad |
+| `/theatre_formats [cinema]` | Look up screen/audio formats supported by cinemas |
 | `/status` | View current monitoring status, movie, format filter, dates, mode, and last check |
 | `/check_now` | Trigger an immediate check cycle on BookMyShow |
 | `/movie <title or url>` | Change the monitored movie |
-| `/movies` | List active movies currently playing in Hyderabad |
 | `/formats <list>` | Filter alerts by screen format (e.g. `/formats dolby atmos, pcx` or `/formats all`) |
 | `/dates` | List currently monitored dates |
 | `/add_date <YYYY-MM-DD>` | Add a date to monitor (e.g. `/add_date 2026-09-24`) |
@@ -119,11 +125,21 @@ The container runs 24/7 in the background with Playwright Firefox and the Web Da
 | `/start_monitor` | Resume periodic checks |
 | `/stop_monitor` | Pause periodic checks |
 
+### 👑 Admin & Privacy Controls (Owner Only)
+| Command | Description |
+|---|---|
+| `/invite` | Generate a 1-time private invite code (e.g. `BMS-A1B2C3`) |
+| `/users` | List authorized users and pending access requests |
+| `/approve <user_id>` | Manually approve access for a user |
+| `/revoke <user_id>` | Remove a user from authorized access |
+| *Inline Buttons* | 1-click **[✅ Approve]** or **[❌ Reject]** buttons sent directly to Admin upon new request |
+
 ---
 
 ## Running Tests
 
-All 23 unit tests and live integration tests run with `pytest`:
+Run the complete test suite (28 unit tests and live integration tests) with `pytest`:
 ```powershell
 .venv\Scripts\pytest -v
 ```
+

@@ -1,5 +1,5 @@
 {
-  "movie_title": "Avengers Endgame",
+  "movie_title": "The Paradise",
   "movie_url": null,
   "city": "hyderabad",
   "city_code": "HYD",
@@ -17,12 +17,9 @@
     "Prasads",
     "INOX GVK"
   ],
-  "format_filters": [
-    "IMAX",
-    "PCX"
-  ],
+  "format_filters": [],
   "auto_track_new_dates": true,
-  "check_interval_seconds": 180,
+  "check_interval_seconds": 120,
   "notify_flags": {
     "new_theatre": true,
     "new_show": true,
@@ -33,5 +30,11 @@
   },
   "telegram_bot_token": null,
   "telegram_chat_id": null,
+  "admin_chat_id": "111",
+  "allowed_chat_ids": [
+    "111"
+  ],
+  "pending_requests": {},
+  "invite_tokens": {},
   "headless": true
 }

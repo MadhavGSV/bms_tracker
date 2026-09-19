@@ -65,6 +65,10 @@ class Config:
     notify_flags: NotifyFlags = field(default_factory=NotifyFlags)
     telegram_bot_token: Optional[str] = None
     telegram_chat_id: Optional[str] = None
+    admin_chat_id: Optional[str] = None  # Owner/Admin who can approve new users
+    allowed_chat_ids: List[str] = field(default_factory=list)  # Approved user IDs
+    pending_requests: Dict[str, str] = field(default_factory=dict)  # user_id -> username
+    invite_tokens: Dict[str, str] = field(default_factory=dict)  # token -> role
     headless: bool = True
 
     def to_dict(self) -> Dict:
@@ -100,6 +104,10 @@ class Config:
         env_chat_id = os.getenv("TELEGRAM_CHAT_ID")
         if env_chat_id:
             cfg.telegram_chat_id = env_chat_id
+
+        env_admin_id = os.getenv("TELEGRAM_ADMIN_CHAT_ID")
+        if env_admin_id:
+            cfg.admin_chat_id = env_admin_id
 
         env_movie = os.getenv("MOVIE_TITLE")
         if env_movie:

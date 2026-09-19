@@ -21,3 +21,7 @@ playwright-report/
 .DS_Store
 Thumbs.db
 
+# Runtime State & Scraped Cache
+state.json
+available_movies.json
+current_shows.json

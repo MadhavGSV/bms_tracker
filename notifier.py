@@ -14,9 +14,15 @@ logger = logging.getLogger("bms_monitor.notifier")
 class Notifier:
     """Formats and sends Telegram notifications."""
 
-    def __init__(self, bot_token: Optional[str] = None, chat_id: Optional[str] = None):
+    def __init__(
+        self,
+        bot_token: Optional[str] = None,
+        chat_id: Optional[str] = None,
+        allowed_chat_ids: Optional[List[str]] = None
+    ):
         self.bot_token = bot_token
         self.chat_id = chat_id
+        self.allowed_chat_ids = allowed_chat_ids or []
         self.bot: Optional[Bot] = None
         if self.bot_token:
             self.bot = Bot(token=self.bot_token)
@@ -68,19 +74,30 @@ class Notifier:
         await self.send_raw(formatted)
 
     async def send_raw(self, message_html: str):
-        """Sends HTML message to Telegram, falling back to console if unconfigured."""
-        if self.bot and self.chat_id:
-            try:
-                await self.bot.send_message(
-                    chat_id=self.chat_id,
-                    text=message_html,
-                    parse_mode=ParseMode.HTML,
-                    disable_web_page_preview=False
-                )
-                logger.info("Sent Telegram notification successfully.")
+        """Sends HTML message to Telegram (broadcasting to admin and approved users), falling back to console."""
+        recipients = set()
+        if self.chat_id:
+            recipients.add(str(self.chat_id))
+        for cid in (self.allowed_chat_ids or []):
+            if cid:
+                recipients.add(str(cid))
+
+        if self.bot and recipients:
+            delivered = False
+            for target_id in recipients:
+                try:
+                    await self.bot.send_message(
+                        chat_id=target_id,
+                        text=message_html,
+                        parse_mode=ParseMode.HTML,
+                        disable_web_page_preview=False
+                    )
+                    delivered = True
+                except Exception as e:
+                    logger.error(f"Failed to send Telegram message to {target_id}: {e}")
+            if delivered:
+                logger.info(f"Broadcasted Telegram notification to {len(recipients)} recipient(s).")
                 return
-            except Exception as e:
-                logger.error(f"Failed to send Telegram message: {e}")
 
         # Fallback / Console logger
         print("\n" + "="*50)

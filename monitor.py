@@ -30,7 +30,8 @@ class BookMyShowMonitor:
         )
         self.notifier = Notifier(
             bot_token=config.telegram_bot_token,
-            chat_id=config.telegram_chat_id
+            chat_id=config.telegram_chat_id,
+            allowed_chat_ids=config.allowed_chat_ids
         )
         self.bot = MonitorTelegramBot(config=config, monitor=self)
         self.is_running: bool = True

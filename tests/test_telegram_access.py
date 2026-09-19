@@ -1,0 +1,183 @@
+import pytest
+from unittest.mock import AsyncMock, MagicMock
+from config import Config
+from telegram_bot import MonitorTelegramBot
+
+def test_config_access_fields(tmp_path):
+    cfg_file = tmp_path / "test_cfg.json"
+    cfg = Config()
+    cfg.admin_chat_id = "12345"
+    cfg.allowed_chat_ids = ["12345", "67890"]
+    cfg.pending_requests = {"99999": "@alice"}
+    cfg.invite_tokens = {"BMS-TEST1": "user"}
+    cfg.save(filepath=cfg_file)
+
+    cfg_loaded = Config.load(filepath=cfg_file)
+    assert cfg_loaded.admin_chat_id == "12345"
+    assert "67890" in cfg_loaded.allowed_chat_ids
+    assert cfg_loaded.pending_requests.get("99999") == "@alice"
+    assert "BMS-TEST1" in cfg_loaded.invite_tokens
+
+@pytest.mark.asyncio
+async def test_bot_admin_and_access_control(tmp_path):
+    cfg_file = tmp_path / "test_bot_cfg.json"
+    cfg = Config()
+    cfg.admin_chat_id = "111"
+    cfg.allowed_chat_ids = ["111", "222"]
+
+    mock_monitor = MagicMock()
+    handler = MonitorTelegramBot(cfg, mock_monitor)
+
+    assert handler.is_admin(111) is True
+    assert handler.is_admin(222) is False
+    assert handler.is_admin(333) is False
+
+    # Check allowed access
+    mock_update_admin = MagicMock()
+    mock_update_admin.effective_user.id = 111
+    assert await handler.check_access(mock_update_admin) is True
+
+    mock_update_member = MagicMock()
+    mock_update_member.effective_user.id = 222
+    assert await handler.check_access(mock_update_member) is True
+
+    # Check blocked access
+    mock_update_blocked = MagicMock()
+    mock_update_blocked.effective_user.id = 999
+    mock_update_blocked.message.reply_html = AsyncMock()
+    assert await handler.check_access(mock_update_blocked) is False
+    mock_update_blocked.message.reply_html.assert_called_once()
+
+@pytest.mark.asyncio
+async def test_invite_and_join_flow(tmp_path):
+    cfg_file = tmp_path / "test_invite_cfg.json"
+    cfg = Config()
+    cfg.admin_chat_id = "111"
+    cfg.allowed_chat_ids = ["111"]
+
+    mock_monitor = MagicMock()
+    handler = MonitorTelegramBot(cfg, mock_monitor)
+
+    # Admin generates invite
+    context = MagicMock()
+    update_admin = MagicMock()
+    update_admin.effective_user.id = 111
+    update_admin.message.reply_html = AsyncMock()
+
+    await handler.cmd_invite(update_admin, context)
+    assert len(cfg.invite_tokens) == 1
+    token = list(cfg.invite_tokens.keys())[0]
+
+    # Non-admin tries to redeem invite
+    update_joiner = MagicMock()
+    update_joiner.effective_user.id = 555
+    update_joiner.effective_user.username = "new_friend"
+    update_joiner.message.reply_html = AsyncMock()
+    context.args = [token]
+
+    await handler.cmd_join(update_joiner, context)
+    assert "555" in cfg.allowed_chat_ids
+    assert token not in cfg.invite_tokens  # token consumed
+
+@pytest.mark.asyncio
+async def test_admin_bootstrap_on_first_start(tmp_path):
+    cfg_file = tmp_path / "test_boot_cfg.json"
+    cfg = Config()
+    cfg.admin_chat_id = None
+    cfg.allowed_chat_ids = []
+
+    mock_monitor = MagicMock()
+    handler = MonitorTelegramBot(cfg, mock_monitor)
+
+    update = MagicMock()
+    update.effective_user.id = 777
+    update.effective_user.first_name = "Owner"
+    update.message.reply_html = AsyncMock()
+    context = MagicMock()
+
+    await handler.cmd_start(update, context)
+    assert cfg.admin_chat_id == "777"
+    assert "777" in cfg.allowed_chat_ids
+
+@pytest.mark.asyncio
+async def test_approval_callback(tmp_path):
+    cfg_file = tmp_path / "test_appr_cfg.json"
+    cfg = Config()
+    cfg.admin_chat_id = "111"
+    cfg.allowed_chat_ids = ["111"]
+    cfg.pending_requests = {"888": "@guest"}
+
+    mock_monitor = MagicMock()
+    handler = MonitorTelegramBot(cfg, mock_monitor)
+
+    # Admin clicks Approve button
+    update_cb = MagicMock()
+    update_cb.effective_user.id = 111
+    update_cb.callback_query.data = "approve:888"
+    update_cb.callback_query.answer = AsyncMock()
+    update_cb.callback_query.edit_message_text = AsyncMock()
+    context = MagicMock()
+    context.bot.send_message = AsyncMock()
+
+    await handler.handle_approval_callback(update_cb, context)
+    assert "888" in cfg.allowed_chat_ids
+    assert "888" not in cfg.pending_requests
+    context.bot.send_message.assert_called_once()
+
+@pytest.mark.asyncio
+async def test_cmd_alerts_display(tmp_path):
+    cfg_file = tmp_path / "test_alerts_cfg.json"
+    cfg = Config()
+    cfg.admin_chat_id = "111"
+    cfg.allowed_chat_ids = ["111"]
+
+    mock_monitor = MagicMock()
+    handler = MonitorTelegramBot(cfg, mock_monitor)
+
+    update = MagicMock()
+    update.effective_user.id = 111
+    update.message.reply_html = AsyncMock()
+    context = MagicMock()
+
+    await handler.cmd_alerts(update, context)
+    update.message.reply_html.assert_called_once()
+    msg = update.message.reply_html.call_args[0][0]
+    assert "Booking Open" in msg
+    assert "New Theatre Added" in msg
+    assert "New Show Added" in msg
+    assert "New Date Available" in msg
+    assert "Show Timing Rescheduled" in msg
+    assert "Show Removed / Cancelled" in msg
+    assert "Zero-Spam Guarantee" in msg or "Anti-Spam Guarantee" in msg
+
+@pytest.mark.asyncio
+async def test_cmd_interval_view_and_update(tmp_path):
+    cfg_file = tmp_path / "test_interval_cfg.json"
+    cfg = Config()
+    cfg.admin_chat_id = "111"
+    cfg.allowed_chat_ids = ["111"]
+    cfg.check_interval_seconds = 300
+
+    mock_monitor = MagicMock()
+    handler = MonitorTelegramBot(cfg, mock_monitor)
+
+    update = MagicMock()
+    update.effective_user.id = 111
+    update.message.reply_html = AsyncMock()
+    context = MagicMock()
+
+    # View interval
+    context.args = []
+    await handler.cmd_interval(update, context)
+    update.message.reply_html.assert_called_once()
+    assert "Currently checking BookMyShow every" in update.message.reply_html.call_args[0][0]
+
+    # Update interval
+    context.args = ["2"]
+    update.message.reply_html.reset_mock()
+    await handler.cmd_interval(update, context)
+    assert cfg.check_interval_seconds == 120
+    update.message.reply_html.assert_called_once()
+    assert "2 minute(s)" in update.message.reply_html.call_args[0][0]
+
+
