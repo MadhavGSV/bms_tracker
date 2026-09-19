@@ -1,0 +1,104 @@
+"""Notification formatting and delivery via Telegram."""
+
+from __future__ import annotations
+import logging
+from typing import Optional
+from telegram import Bot
+from telegram.constants import ParseMode
+
+from models import Change, ChangeType
+
+logger = logging.getLogger("bms_monitor.notifier")
+
+
+class Notifier:
+    """Formats and sends Telegram notifications."""
+
+    def __init__(self, bot_token: Optional[str] = None, chat_id: Optional[str] = None):
+        self.bot_token = bot_token
+        self.chat_id = chat_id
+        self.bot: Optional[Bot] = None
+        if self.bot_token:
+            self.bot = Bot(token=self.bot_token)
+
+    def format_change_message(self, change: Change) -> str:
+        """Formats a change into a clean, markdown-formatted Telegram alert."""
+        icon_map = {
+            ChangeType.NEW_SHOW: "🔔",
+            ChangeType.NEW_THEATRE: "🏛️",
+            ChangeType.BOOKING_OPEN: "🎟️",
+            ChangeType.REMOVED_SHOW: "❌",
+            ChangeType.TIMING_CHANGE: "⏰",
+            ChangeType.NEW_DATE: "📅",
+        }
+        icon = icon_map.get(change.change_type, "📢")
+        title_type = change.change_type.value.replace("_", " ").title()
+
+        lines = [
+            f"<b>{icon} {change.movie_title} — {title_type}</b>",
+            "",
+            f"<b>Date:</b> {change.date_str}",
+            f"<b>Theatre:</b> {change.theatre_name}",
+        ]
+
+        if change.show_time:
+            lines.append(f"<b>Time:</b> {change.show_time}")
+
+        lines.extend([
+            "",
+            f"<i>{change.details}</i>"
+        ])
+
+        if change.booking_link:
+            lines.extend([
+                "",
+                f'<a href="{change.booking_link}">👉 Book on BookMyShow</a>'
+            ])
+
+        return "\n".join(lines)
+
+    async def send_change(self, change: Change):
+        """Sends a change notification."""
+        text = self.format_change_message(change)
+        await self.send_raw(text)
+
+    async def send_alert(self, title: str, message: str):
+        """Sends an operational warning or status alert."""
+        formatted = f"⚠️ <b>{title}</b>\n\n{message}"
+        await self.send_raw(formatted)
+
+    async def send_raw(self, message_html: str):
+        """Sends HTML message to Telegram, falling back to console if unconfigured."""
+        if self.bot and self.chat_id:
+            try:
+                await self.bot.send_message(
+                    chat_id=self.chat_id,
+                    text=message_html,
+                    parse_mode=ParseMode.HTML,
+                    disable_web_page_preview=False
+                )
+                logger.info("Sent Telegram notification successfully.")
+                return
+            except Exception as e:
+                logger.error(f"Failed to send Telegram message: {e}")
+
+        # Fallback / Console logger
+        print("\n" + "="*50)
+        print("[NOTIFICATION DELIVERED (CONSOLE/DRY-RUN)]")
+        # Strip simple HTML tags for console
+        clean_text = (
+            message_html.replace("<b>", "")
+            .replace("</b>", "")
+            .replace("<i>", "")
+            .replace("</i>", "")
+            .replace('<a href="', "")
+            .replace('">', " -> ")
+            .replace("</a>", "")
+        )
+        try:
+            print(clean_text)
+        except UnicodeEncodeError:
+            # Fallback for Windows consoles with restricted codepages (e.g. cp1252)
+            safe_text = clean_text.encode("ascii", errors="replace").decode("ascii")
+            print(safe_text)
+        print("="*50 + "\n")

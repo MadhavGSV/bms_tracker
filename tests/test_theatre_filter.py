@@ -1,0 +1,95 @@
+"""Unit tests for theatre filtering modes."""
+
+import pytest
+from config import Config
+from models import ChangeType, DateState, Showtime, Theatre, TheatreMode
+from state_manager import StateManager
+
+
+def make_show(session_id: str, time_str: str, theatre_name: str, theatre_code: str):
+    return Showtime(
+        session_id=session_id,
+        show_time=time_str,
+        date_code="2026-09-20",
+        theatre_name=theatre_name,
+        theatre_code=theatre_code,
+        avail_status="1"
+    )
+
+
+def test_theatre_mode_favourites_only(tmp_path):
+    """Test that Mode 2 (Favourites only) suppresses non-favourite theatre alerts."""
+    mgr = StateManager(filepath=tmp_path / "test_state.json")
+    mgr.is_first_run = False
+
+    cfg = Config()
+    cfg.theatre_mode = TheatreMode.FAVOURITES.value
+    cfg.favourite_theatres = ["AMB Cinemas", "Prasads"]
+
+    # 1 favourite theatre and 1 non-favourite theatre
+    th_amb = Theatre(
+        theatre_code="AMBC",
+        theatre_name="AMB Cinemas: Gachibowli",
+        shows={"s1": make_show("s1", "10:00 AM", "AMB Cinemas: Gachibowli", "AMBC")}
+    )
+    th_other = Theatre(
+        theatre_code="OTHR",
+        theatre_name="Some Random Cinema: Uppal",
+        shows={"s2": make_show("s2", "11:00 AM", "Some Random Cinema: Uppal", "OTHR")}
+    )
+
+    current_dates = {
+        "2026-09-20": DateState(
+            date_code="2026-09-20",
+            available=True,
+            theatres={"AMBC": th_amb, "OTHR": th_other}
+        )
+    }
+
+    changes = mgr.detect_changes(
+        current_dates=current_dates,
+        current_booking_open=True,
+        current_available_dates=["20260920"],
+        config=cfg,
+        movie_title="The Paradise"
+    )
+
+    # Only AMB Cinemas should produce changes, not Some Random Cinema
+    theatre_names = [c.theatre_name for c in changes]
+    assert any("AMB Cinemas" in name for name in theatre_names)
+    assert not any("Some Random Cinema" in name for name in theatre_names)
+
+
+def test_theatre_mode_all(tmp_path):
+    """Test that Mode 1 (All) allows any theatre alerts."""
+    mgr = StateManager(filepath=tmp_path / "test_state.json")
+    mgr.is_first_run = False
+
+    cfg = Config()
+    cfg.theatre_mode = TheatreMode.ALL.value
+
+    th_other = Theatre(
+        theatre_code="OTHR",
+        theatre_name="Some Random Cinema: Uppal",
+        shows={"s2": make_show("s2", "11:00 AM", "Some Random Cinema: Uppal", "OTHR")}
+    )
+
+    current_dates = {
+        "2026-09-20": DateState(
+            date_code="2026-09-20",
+            available=True,
+            theatres={"OTHR": th_other}
+        )
+    }
+
+    changes = mgr.detect_changes(
+        current_dates=current_dates,
+        current_booking_open=True,
+        current_available_dates=["20260920"],
+        config=cfg,
+        movie_title="The Paradise"
+    )
+
+    theatre_names = [c.theatre_name for c in changes]
+    assert any("Some Random Cinema" in name for name in theatre_names)
+

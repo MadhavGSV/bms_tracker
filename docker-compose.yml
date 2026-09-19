@@ -1,0 +1,21 @@
+services:
+  bms-monitor:
+    build: .
+    container_name: bms-monitor
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - PYTHONUNBUFFERED=1
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+      - MOVIE_TITLE=${MOVIE_TITLE:-}
+      - CHECK_INTERVAL_SECONDS=${CHECK_INTERVAL_SECONDS:-300}
+    volumes:
+      # Persist configuration, state, and shows across container updates
+      - ./config.json:/app/config.json
+      - ./state.json:/app/state.json
+      - ./current_shows.json:/app/current_shows.json
+      - ./available_movies.json:/app/available_movies.json
+    shm_size: "1gb"
+

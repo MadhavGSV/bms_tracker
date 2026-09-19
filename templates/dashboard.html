@@ -1,0 +1,1237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BookMyShow Alert Hub & Monitor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-base: #090d16;
+      --bg-surface: #111827;
+      --bg-card: #1a2234;
+      --bg-card-hover: #222d44;
+      --border-color: #2a364f;
+      --border-focus: #6366f1;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --text-sub: #64748b;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+      --accent-glow: rgba(99, 102, 241, 0.25);
+      --success: #10b981;
+      --success-bg: rgba(16, 185, 129, 0.12);
+      --warning: #f59e0b;
+      --warning-bg: rgba(245, 158, 11, 0.12);
+      --danger: #ef4444;
+      --danger-bg: rgba(239, 68, 68, 0.12);
+      --font-main: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: var(--bg-base);
+      color: var(--text-main);
+      font-family: var(--font-main);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      line-height: 1.5;
+    }
+
+    /* Top Nav */
+    header {
+      background: rgba(17, 24, 39, 0.85);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border-color);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      padding: 0.75rem 1.5rem;
+    }
+    .nav-container {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      text-decoration: none;
+      color: var(--text-main);
+    }
+    .brand-badge {
+      background: linear-gradient(135deg, #e11d48, #be123c);
+      color: white;
+      font-size: 0.7rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      padding: 0.25rem 0.5rem;
+      border-radius: 6px;
+      text-transform: uppercase;
+    }
+    .brand-title {
+      font-weight: 800;
+      font-size: 1.15rem;
+      letter-spacing: -0.02em;
+    }
+
+    .nav-status-group {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.35rem 0.75rem;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+    .status-pill.active {
+      background: var(--success-bg);
+      color: var(--success);
+      border-color: rgba(16, 185, 129, 0.3);
+    }
+    .status-pill.checking {
+      background: var(--warning-bg);
+      color: var(--warning);
+      border-color: rgba(245, 158, 11, 0.3);
+    }
+    .status-pill.paused {
+      background: rgba(148, 163, 184, 0.1);
+      color: var(--text-muted);
+      border-color: var(--border-color);
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .pulse {
+      animation: pulseAnim 1.8s infinite;
+    }
+    @keyframes pulseAnim {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 0.5rem 1rem;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      text-decoration: none;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: white;
+      box-shadow: 0 4px 14px var(--accent-glow);
+    }
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      transform: translateY(-1px);
+    }
+    .btn-secondary {
+      background: var(--bg-card);
+      color: var(--text-main);
+      border-color: var(--border-color);
+    }
+    .btn-secondary:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--text-muted);
+    }
+    .btn-outline {
+      background: transparent;
+      color: var(--text-muted);
+      border-color: var(--border-color);
+    }
+    .btn-outline:hover {
+      color: var(--text-main);
+      border-color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.03);
+    }
+    .btn-danger {
+      background: var(--danger-bg);
+      color: var(--danger);
+      border-color: rgba(239, 68, 68, 0.3);
+    }
+    .btn-danger:hover {
+      background: var(--danger);
+      color: white;
+    }
+    .btn-sm {
+      padding: 0.35rem 0.65rem;
+      font-size: 0.75rem;
+      border-radius: 6px;
+    }
+
+    /* Main Container */
+    main {
+      flex: 1;
+      max-width: 1200px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    /* Tab Navigation */
+    .tab-bar {
+      display: flex;
+      gap: 0.5rem;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 0.5rem;
+      overflow-x: auto;
+    }
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 600;
+      padding: 0.6rem 1rem;
+      border-radius: 8px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      transition: all 0.2s ease;
+      white-space: nowrap;
+    }
+    .tab-btn:hover {
+      color: var(--text-main);
+      background: rgba(255, 255, 255, 0.04);
+    }
+    .tab-btn.active {
+      color: white;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    }
+
+    .tab-content {
+      display: none;
+    }
+    .tab-content.active {
+      display: block;
+    }
+
+    /* Hero Banner: Active Movie */
+    .hero-banner {
+      background: linear-gradient(135deg, rgba(30, 41, 59, 0.8), rgba(15, 23, 42, 0.9));
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      padding: 1.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1.5rem;
+      position: relative;
+      overflow: hidden;
+    }
+    .hero-banner::after {
+      content: '';
+      position: absolute;
+      top: 0; right: 0; bottom: 0; width: 300px;
+      background: radial-gradient(circle at 100% 50%, rgba(99, 102, 241, 0.15), transparent 70%);
+      pointer-events: none;
+    }
+    .hero-info {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      z-index: 1;
+    }
+    .hero-label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .hero-title {
+      font-size: 1.85rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    .hero-badges {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+      font-size: 0.8rem;
+    }
+    .badge {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border-color);
+      padding: 0.25rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+    .badge.live {
+      background: var(--success-bg);
+      color: var(--success);
+      border-color: rgba(16, 185, 129, 0.3);
+      font-weight: 700;
+    }
+    .badge.awaiting {
+      background: var(--warning-bg);
+      color: var(--warning);
+      border-color: rgba(245, 158, 11, 0.3);
+      font-weight: 700;
+    }
+
+    /* Grid Layout */
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+    }
+    @media (max-width: 900px) {
+      .dashboard-grid { grid-template-columns: 1fr; }
+    }
+
+    /* Cards */
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      padding: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 0.75rem;
+    }
+    .card-title {
+      font-size: 1rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .card-subtitle {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    /* Settings Items */
+    .setting-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.5rem 0;
+    }
+    .setting-text {
+      display: flex;
+      flex-direction: column;
+    }
+    .setting-title {
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+    .setting-desc {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    /* Toggle Switch */
+    .toggle {
+      position: relative;
+      display: inline-block;
+      width: 44px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background-color: var(--border-color);
+      transition: 0.3s;
+      border-radius: 24px;
+    }
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 18px; width: 18px;
+      left: 3px; bottom: 3px;
+      background-color: white;
+      transition: 0.3s;
+      border-radius: 50%;
+    }
+    input:checked + .slider { background-color: var(--accent); }
+    input:checked + .slider:before { transform: translateX(20px); }
+
+    /* Tags / Chips */
+    .chips-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+    .chip {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 0.35rem 0.75rem;
+      border-radius: 20px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      transition: all 0.2s;
+      user-select: none;
+    }
+    .chip:hover {
+      border-color: var(--text-muted);
+      color: var(--text-main);
+    }
+    .chip.selected {
+      background: var(--accent-glow);
+      border-color: var(--accent);
+      color: #c7d2fe;
+    }
+    .chip .chip-remove {
+      font-size: 0.9rem;
+      line-height: 1;
+      opacity: 0.6;
+    }
+    .chip .chip-remove:hover {
+      opacity: 1;
+      color: var(--danger);
+    }
+
+    /* Movie Grid */
+    .movies-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 1rem;
+    }
+    .movie-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      transition: all 0.2s;
+    }
+    .movie-card:hover {
+      border-color: var(--accent);
+      background: var(--bg-card-hover);
+      transform: translateY(-2px);
+    }
+    .movie-card.active-movie {
+      border-color: var(--success);
+      box-shadow: 0 0 0 1px var(--success);
+    }
+    .movie-title {
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: var(--text-main);
+    }
+    .movie-meta {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+
+    /* Shows Explorer Table */
+    .date-selector-bar {
+      display: flex;
+      gap: 0.5rem;
+      overflow-x: auto;
+      padding-bottom: 0.5rem;
+    }
+    .date-pill {
+      padding: 0.5rem 1rem;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      color: var(--text-muted);
+      font-weight: 600;
+      font-size: 0.85rem;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.2s;
+    }
+    .date-pill.active {
+      background: var(--accent);
+      color: white;
+      border-color: var(--accent);
+    }
+
+    .theatre-show-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+    .theatre-name-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+    .showtime-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+    .show-badge {
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      padding: 0.4rem 0.6rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      font-size: 0.75rem;
+      text-decoration: none;
+      color: var(--text-main);
+      transition: all 0.2s;
+    }
+    .show-badge:hover {
+      border-color: var(--accent);
+      background: var(--accent-glow);
+    }
+    .show-badge .time {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.85rem;
+      color: #38bdf8;
+    }
+    .show-badge .fmt {
+      font-size: 0.65rem;
+      color: var(--text-muted);
+    }
+
+    /* Cloud Guide Section */
+    .guide-block {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+    .guide-code {
+      background: var(--bg-base);
+      padding: 0.75rem 1rem;
+      border-radius: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: #38bdf8;
+      overflow-x: auto;
+      border: 1px solid var(--border-color);
+    }
+
+    /* Toast Notification */
+    #toast {
+      position: fixed;
+      bottom: 2rem;
+      right: 2rem;
+      background: var(--bg-card);
+      color: var(--text-main);
+      border: 1px solid var(--accent);
+      padding: 0.75rem 1.25rem;
+      border-radius: 8px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+      font-size: 0.85rem;
+      font-weight: 600;
+      opacity: 0;
+      transform: translateY(20px);
+      transition: all 0.3s ease;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Inputs */
+    .input-row {
+      display: flex;
+      gap: 0.5rem;
+    }
+    .input-field {
+      flex: 1;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 0.5rem 0.75rem;
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 0.85rem;
+    }
+    .input-field:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Header -->
+  <header>
+    <div class="nav-container">
+      <a href="/" class="brand">
+        <span class="brand-badge">BMS</span>
+        <span class="brand-title">Movie Alert Hub</span>
+      </a>
+
+      <div class="nav-status-group">
+        <div id="statusPill" class="status-pill active">
+          <span class="status-dot pulse"></span>
+          <span id="statusText">Active Monitor</span>
+        </div>
+        <button id="btnCheckNow" class="btn btn-primary btn-sm" onclick="triggerCheckNow()">
+          ⚡ Check Now
+        </button>
+        <button id="btnToggleMonitor" class="btn btn-secondary btn-sm" onclick="toggleMonitor()">
+          ⏸️ Pause
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Area -->
+  <main>
+    <!-- Hero Banner -->
+    <div class="hero-banner">
+      <div class="hero-info">
+        <span class="hero-label">Target Movie & City</span>
+        <h1 id="heroMovieTitle" class="hero-title">Resident Evil</h1>
+        <div class="hero-badges">
+          <span id="badgeCity" class="badge">📍 Hyderabad (HYD)</span>
+          <span id="badgeBooking" class="badge live">🎟️ Tickets Live</span>
+          <span id="badgeInterval" class="badge">⏱️ Every 5 min</span>
+          <span id="badgeLastChecked" class="badge">🕒 Last Checked: Just now</span>
+        </div>
+      </div>
+      <div>
+        <button class="btn btn-outline" onclick="sendTestTelegram()">
+          📲 Test Telegram Notification
+        </button>
+      </div>
+    </div>
+
+    <!-- Tabs Navigation -->
+    <div class="tab-bar">
+      <button class="tab-btn active" onclick="switchTab('tab-alerts')">🎯 Alert Rules & Theatres</button>
+      <button class="tab-btn" onclick="switchTab('tab-movies')">🎬 Movie Picker</button>
+      <button class="tab-btn" onclick="switchTab('tab-shows')">🎟️ Live Shows Explorer</button>
+      <button class="tab-btn" onclick="switchTab('tab-cloud')">☁️ 24/7 Cloud Running</button>
+    </div>
+
+    <!-- TAB 1: Alert Rules & Theatres -->
+    <div id="tab-alerts" class="tab-content active">
+      <div class="dashboard-grid">
+
+        <!-- Card: Alert Triggers -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">🔔 Alert Rules & Triggers</div>
+              <div class="card-subtitle">Define when you want to receive instant Telegram alerts</div>
+            </div>
+          </div>
+
+          <div class="setting-item">
+            <div class="setting-text">
+              <span class="setting-title">🎟️ Booking Opens</span>
+              <span class="setting-desc">Trigger alert immediately when tickets go on sale for this movie</span>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="flagBookingOpen" checked onchange="saveAlertConfig()">
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-item">
+            <div class="setting-text">
+              <span class="setting-title">🏛️ New Theatre Added</span>
+              <span class="setting-desc">Alert when any cinema adds this movie to its schedule</span>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="flagNewTheatre" checked onchange="saveAlertConfig()">
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-item">
+            <div class="setting-text">
+              <span class="setting-title">🎬 New Show Added</span>
+              <span class="setting-desc">Alert when additional show timings are opened</span>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="flagNewShow" checked onchange="saveAlertConfig()">
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-item">
+            <div class="setting-text">
+              <span class="setting-title">⭐ Only Alert for Favourite Theatres</span>
+              <span class="setting-desc">Ignore other cinemas and strictly notify for your selected favourites</span>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="flagFavouritesOnly" checked onchange="saveAlertConfig()">
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <!-- Format Filter -->
+          <div style="display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.5rem;">
+            <div class="setting-title">🎦 Screen Format Filters</div>
+            <div class="setting-desc">Select formats to monitor (leave unselected to allow ALL formats):</div>
+            <div id="formatChips" class="chips-group">
+              <span class="chip" onclick="toggleFormatChip(this, 'Dolby Atmos')">Dolby Atmos</span>
+              <span class="chip" onclick="toggleFormatChip(this, 'PCX')">PCX Screen</span>
+              <span class="chip" onclick="toggleFormatChip(this, 'IMAX')">IMAX</span>
+              <span class="chip" onclick="toggleFormatChip(this, '4DX')">4DX</span>
+              <span class="chip" onclick="toggleFormatChip(this, 'Barco Laser')">Barco Laser</span>
+              <span class="chip" onclick="toggleFormatChip(this, 'LED Screen')">LED Screen</span>
+              <span class="chip" onclick="toggleFormatChip(this, '2D')">2D</span>
+              <span class="chip" onclick="toggleFormatChip(this, '3D')">3D</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Card: Favourite Theatres -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">⭐ Favourite Theatres (Hyderabad)</div>
+              <div class="card-subtitle">Manage theatres that you prioritize for booking</div>
+            </div>
+          </div>
+
+          <div class="input-row">
+            <input type="text" id="theatreInput" class="input-field" placeholder="Add cinema (e.g. Cinepolis, Prasads)...">
+            <button class="btn btn-primary btn-sm" onclick="addCustomTheatre()">+ Add</button>
+          </div>
+
+          <div>
+            <div class="setting-desc" style="margin-bottom: 0.5rem;">Active Favourites:</div>
+            <div id="favTheatresList" class="chips-group">
+              <!-- Rendered via JS -->
+            </div>
+          </div>
+
+          <div style="border-top: 1px solid var(--border-color); padding-top: 0.75rem;">
+            <div class="setting-desc" style="margin-bottom: 0.5rem;">Quick Add Popular Hyderabad Cinemas:</div>
+            <div class="chips-group">
+              <span class="chip" onclick="quickAddFav('AMB Cinemas')">+ AMB Cinemas</span>
+              <span class="chip" onclick="quickAddFav('Prasads Multiplex')">+ Prasads</span>
+              <span class="chip" onclick="quickAddFav('AAA Cinemas')">+ AAA Cinemas</span>
+              <span class="chip" onclick="quickAddFav('PVR Nexus Mall')">+ PVR Nexus</span>
+              <span class="chip" onclick="quickAddFav('INOX GVK One')">+ INOX GVK One</span>
+              <span class="chip" onclick="quickAddFav('Cinepolis CCPL')">+ Cinepolis</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- TAB 2: Movie Picker -->
+    <div id="tab-movies" class="tab-content">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">🎬 Movies on BookMyShow Hyderabad</div>
+            <div class="card-subtitle">Click any movie to set it as the actively monitored movie</div>
+          </div>
+          <button class="btn btn-outline btn-sm" onclick="refreshMoviesList()">🔄 Refresh Movies</button>
+        </div>
+
+        <div class="input-row">
+          <input type="text" id="movieSearchInput" class="input-field" placeholder="Search movies or paste custom movie name / URL..." oninput="filterMovies()">
+          <button class="btn btn-primary btn-sm" onclick="setCustomMovie()">Set Custom Movie</button>
+        </div>
+
+        <div id="moviesGrid" class="movies-grid">
+          <!-- Loaded dynamically -->
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: Shows Explorer -->
+    <div id="tab-shows" class="tab-content">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">🎟️ Retrieved Shows & Theatres</div>
+            <div class="card-subtitle">Latest data parsed from BookMyShow for the monitored movie</div>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="triggerCheckNow()">⚡ Refresh Showtimes</button>
+        </div>
+
+        <div id="dateSelectorBar" class="date-selector-bar">
+          <!-- Date pills loaded dynamically -->
+        </div>
+
+        <div id="showsContainer" style="display: flex; flex-direction: column; gap: 1rem;">
+          <!-- Shows grouped by theatre -->
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 4: 24/7 Cloud Running -->
+    <div id="tab-cloud" class="tab-content">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">☁️ How to Run 24/7 (Without Keeping Your Laptop Open)</div>
+            <div class="card-subtitle">Step-by-step options to keep the monitor alerting 24/7/365</div>
+          </div>
+        </div>
+
+        <div class="guide-block">
+          <div class="setting-title">Option 1: 100% Free Forever Cloud VPS (Oracle Cloud Always Free Tier) ⭐ RECOMMENDED</div>
+          <p class="setting-desc">
+            Oracle Cloud provides <b>free forever Linux compute instances</b> (up to 4 Ampere cores or 1 x86 VM, 24GB RAM) with no credit card charges after setup.
+          </p>
+          <div class="guide-code">
+# 1. SSH into your free Oracle / AWS Linux server
+git clone &lt;your-repo-url&gt;
+cd Project_B
+
+# 2. Start containerized 24/7 with Docker Compose
+docker compose up -d
+
+# That's it! It runs in the background 24/7 and sends Telegram push alerts to your phone.
+          </div>
+        </div>
+
+        <div class="guide-block">
+          <div class="setting-title">Option 2: Low Cost Cloud VPS ($3.50 - $5 / month on DigitalOcean or Hetzner)</div>
+          <p class="setting-desc">
+            Create a tiny Ubuntu droplet on DigitalOcean or Hetzner, clone the project, and run it as a systemd background service:
+          </p>
+          <div class="guide-code">
+# Run in background via tmux or screen:
+tmux new -s bms
+python main.py
+# Press Ctrl+B then D to detach. You can now close your laptop!
+          </div>
+        </div>
+
+        <div class="guide-block">
+          <div class="setting-title">Why Telegram is your mobile Remote Control:</div>
+          <p class="setting-desc">
+            Once deployed to a cloud VPS, the monitor never sleeps. You don't need to open any browser or laptop. You can switch movies with <code>/movie &lt;name&gt;</code>, change formats with <code>/formats dolby</code>, or trigger <code>/check_now</code> directly from Telegram on your phone!
+          </p>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <div id="toast"></div>
+
+  <script>
+    let currentConfig = {};
+    let allMovies = [];
+    let currentShowsData = null;
+    let selectedDate = null;
+
+    // Load initial data on startup
+    window.addEventListener('DOMContentLoaded', () => {
+      fetchStatus();
+      fetchMovies();
+      fetchShows();
+      setInterval(fetchStatus, 10000); // Poll status every 10s
+    });
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 3000);
+    }
+
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      event.target.classList.add('active');
+      document.getElementById(tabId).classList.add('active');
+    }
+
+    async function fetchStatus() {
+      try {
+        const res = await fetch('/api/status');
+        const data = await res.json();
+        currentConfig = data.config;
+
+        document.getElementById('heroMovieTitle').textContent = data.movie_title || currentConfig.movie_title;
+        document.getElementById('badgeCity').textContent = `📍 ${data.city || 'Hyderabad'}`;
+        
+        // Booking badge
+        const bBadge = document.getElementById('badgeBooking');
+        if (data.booking_open) {
+          bBadge.textContent = '🎟️ Tickets Live';
+          bBadge.className = 'badge live';
+        } else {
+          bBadge.textContent = '⏳ Booking Not Yet Open';
+          bBadge.className = 'badge awaiting';
+        }
+
+        // Status pill
+        const pill = document.getElementById('statusPill');
+        const pText = document.getElementById('statusText');
+        const btnToggle = document.getElementById('btnToggleMonitor');
+        if (data.is_running) {
+          pill.className = 'status-pill active';
+          pText.textContent = 'Active Monitor';
+          btnToggle.textContent = '⏸️ Pause';
+        } else {
+          pill.className = 'status-pill paused';
+          pText.textContent = 'Paused';
+          btnToggle.textContent = '▶️ Resume';
+        }
+
+        document.getElementById('badgeLastChecked').textContent = `🕒 Last Checked: ${data.last_checked || 'Pending...'}`;
+
+        // Sync config UI
+        syncConfigUI(currentConfig);
+      } catch (e) {
+        console.error("Failed to fetch status:", e);
+      }
+    }
+
+    function syncConfigUI(cfg) {
+      if (!cfg) return;
+      if (cfg.notify_flags) {
+        document.getElementById('flagBookingOpen').checked = cfg.notify_flags.booking_open !== false;
+        document.getElementById('flagNewTheatre').checked = cfg.notify_flags.new_theatre !== false;
+        document.getElementById('flagNewShow').checked = cfg.notify_flags.new_show !== false;
+      }
+      document.getElementById('flagFavouritesOnly').checked = cfg.theatre_mode === 'favourites';
+
+      // Favourite theatres
+      renderFavTheatres(cfg.favourite_theatres || []);
+
+      // Format chips
+      const selectedFormats = cfg.format_filters || [];
+      document.querySelectorAll('#formatChips .chip').forEach(chip => {
+        const txt = chip.textContent.trim();
+        if (selectedFormats.some(f => f.toLowerCase() === txt.toLowerCase() || (txt === 'PCX Screen' && f.toLowerCase() === 'pcx'))) {
+          chip.classList.add('selected');
+        } else {
+          chip.classList.remove('selected');
+        }
+      });
+    }
+
+    function renderFavTheatres(favs) {
+      const container = document.getElementById('favTheatresList');
+      container.innerHTML = '';
+      if (!favs || favs.length === 0) {
+        container.innerHTML = '<span class="setting-desc">No favourite theatres set. All theatres will be monitored.</span>';
+        return;
+      }
+      favs.forEach(th => {
+        const span = document.createElement('span');
+        span.className = 'chip selected';
+        span.innerHTML = `${th} <span class="chip-remove" onclick="removeFavTheatre('${th}')">✕</span>`;
+        container.appendChild(span);
+      });
+    }
+
+    async function saveAlertConfig() {
+      const payload = {
+        theatre_mode: document.getElementById('flagFavouritesOnly').checked ? 'favourites' : 'all',
+        notify_flags: {
+          booking_open: document.getElementById('flagBookingOpen').checked,
+          new_theatre: document.getElementById('flagNewTheatre').checked,
+          new_show: document.getElementById('flagNewShow').checked
+        },
+        format_filters: getSelectedFormats(),
+        favourite_theatres: currentConfig.favourite_theatres || []
+      };
+
+      try {
+        const res = await fetch('/api/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+          showToast('✅ Alert configuration updated!');
+          fetchStatus();
+        }
+      } catch (e) {
+        showToast('❌ Error saving configuration');
+      }
+    }
+
+    function getSelectedFormats() {
+      const formats = [];
+      document.querySelectorAll('#formatChips .chip.selected').forEach(c => {
+        let val = c.textContent.trim();
+        if (val === 'PCX Screen') val = 'PCX';
+        formats.push(val);
+      });
+      return formats;
+    }
+
+    function toggleFormatChip(element, fmt) {
+      element.classList.toggle('selected');
+      saveAlertConfig();
+    }
+
+    function quickAddFav(theatreName) {
+      if (!currentConfig.favourite_theatres) currentConfig.favourite_theatres = [];
+      if (!currentConfig.favourite_theatres.includes(theatreName)) {
+        currentConfig.favourite_theatres.push(theatreName);
+        saveAlertConfig();
+      }
+    }
+
+    function addCustomTheatre() {
+      const val = document.getElementById('theatreInput').value.trim();
+      if (val) {
+        quickAddFav(val);
+        document.getElementById('theatreInput').value = '';
+      }
+    }
+
+    function removeFavTheatre(theatreName) {
+      currentConfig.favourite_theatres = (currentConfig.favourite_theatres || []).filter(t => t !== theatreName);
+      saveAlertConfig();
+    }
+
+    async function triggerCheckNow() {
+      showToast('🔍 Starting BookMyShow check cycle...');
+      try {
+        const res = await fetch('/api/check-now', { method: 'POST' });
+        const data = await res.json();
+        showToast(`✅ ${data.message}`);
+        setTimeout(() => { fetchStatus(); fetchShows(); }, 3000);
+      } catch (e) {
+        showToast('❌ Failed to trigger check');
+      }
+    }
+
+    async function toggleMonitor() {
+      try {
+        const res = await fetch('/api/toggle-monitor', { method: 'POST' });
+        const data = await res.json();
+        showToast(data.is_running ? '▶️ Monitoring active' : '⏸️ Monitoring paused');
+        fetchStatus();
+      } catch (e) {
+        showToast('❌ Failed to toggle monitor');
+      }
+    }
+
+    async function sendTestTelegram() {
+      showToast('📲 Sending test alert to Telegram...');
+      try {
+        const res = await fetch('/api/test-telegram', { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+          showToast('✅ Test alert sent to your Telegram!');
+        } else {
+          showToast(`⚠️ Telegram notice: ${data.message}`);
+        }
+      } catch (e) {
+        showToast('❌ Failed to send Telegram test');
+      }
+    }
+
+    // Movies tab
+    async function fetchMovies() {
+      try {
+        const res = await fetch('/api/movies');
+        allMovies = await res.json();
+        renderMovies(allMovies);
+      } catch (e) {
+        console.error("Could not load movies:", e);
+      }
+    }
+
+    function renderMovies(movies) {
+      const container = document.getElementById('moviesGrid');
+      container.innerHTML = '';
+      const activeTitle = (currentConfig.movie_title || '').toLowerCase();
+
+      movies.forEach(m => {
+        const isCurrent = m.title.toLowerCase() === activeTitle;
+        const card = document.createElement('div');
+        card.className = `movie-card ${isCurrent ? 'active-movie' : ''}`;
+        card.innerHTML = `
+          <div class="movie-title">${m.title}</div>
+          <div class="movie-meta">
+            <span>🏷️ ${m.info || 'Format not specified'}</span>
+            <span>ID: <code>${m.event_id || 'N/A'}</code></span>
+          </div>
+          <div style="margin-top: auto; display: flex; gap: 0.5rem;">
+            ${isCurrent ? 
+              '<button class="btn btn-secondary btn-sm" disabled style="width: 100%;">⭐ Currently Active</button>' : 
+              `<button class="btn btn-primary btn-sm" style="width: 100%;" onclick="selectMovie('${m.title}')">Select Movie</button>`
+            }
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function filterMovies() {
+      const q = document.getElementById('movieSearchInput').value.toLowerCase();
+      const filtered = allMovies.filter(m => m.title.toLowerCase().includes(q) || (m.info && m.info.toLowerCase().includes(q)));
+      renderMovies(filtered);
+    }
+
+    async function selectMovie(title) {
+      showToast(`Setting active movie to '${title}'...`);
+      try {
+        await fetch('/api/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ movie_title: title })
+        });
+        showToast(`✅ Now monitoring '${title}'!`);
+        fetchStatus();
+        fetchMovies();
+      } catch (e) {
+        showToast('❌ Failed to update movie');
+      }
+    }
+
+    function setCustomMovie() {
+      const val = document.getElementById('movieSearchInput').value.trim();
+      if (val) selectMovie(val);
+    }
+
+    async function refreshMoviesList() {
+      showToast('Scanning BookMyShow for fresh movies...');
+      await fetchMovies();
+      showToast('✅ Movies list refreshed');
+    }
+
+    // Shows Explorer tab
+    async function fetchShows() {
+      try {
+        const res = await fetch('/api/shows');
+        currentShowsData = await res.json();
+        renderShowsExplorer();
+      } catch (e) {
+        console.error("Could not fetch shows:", e);
+      }
+    }
+
+    function renderShowsExplorer() {
+      if (!currentShowsData || !currentShowsData.dates) {
+        document.getElementById('showsContainer').innerHTML = '<div class="setting-desc">No shows data available yet. Click "Refresh Showtimes" to check.</div>';
+        return;
+      }
+
+      const dateKeys = Object.keys(currentShowsData.dates);
+      if (dateKeys.length === 0) {
+        document.getElementById('showsContainer').innerHTML = '<div class="setting-desc">No dates currently scheduled for this movie on BookMyShow.</div>';
+        return;
+      }
+
+      const selectorBar = document.getElementById('dateSelectorBar');
+      selectorBar.innerHTML = '';
+      if (!selectedDate || !dateKeys.includes(selectedDate)) {
+        selectedDate = dateKeys[0];
+      }
+
+      dateKeys.forEach(dk => {
+        const pill = document.createElement('button');
+        pill.className = `date-pill ${dk === selectedDate ? 'active' : ''}`;
+        pill.textContent = `📅 ${dk}`;
+        pill.onclick = () => {
+          selectedDate = dk;
+          renderShowsExplorer();
+        };
+        selectorBar.appendChild(pill);
+      });
+
+      const dateObj = currentShowsData.dates[selectedDate];
+      const container = document.getElementById('showsContainer');
+      container.innerHTML = '';
+
+      if (!dateObj || !dateObj.theatres || Object.keys(dateObj.theatres).length === 0) {
+        container.innerHTML = `<div class="setting-desc">No theatres listed for ${selectedDate}.</div>`;
+        return;
+      }
+
+      for (const [tName, tData] of Object.entries(dateObj.theatres)) {
+        const isFav = (currentConfig.favourite_theatres || []).some(f => tName.toLowerCase().includes(f.toLowerCase()));
+        const card = document.createElement('div');
+        card.className = 'theatre-show-card';
+        card.innerHTML = `
+          <div class="theatre-name-row">
+            <span>${isFav ? '⭐ ' : ''}${tName}</span>
+            <span class="badge">${tData.total_shows} show(s)</span>
+          </div>
+          <div class="showtime-chips">
+            ${(tData.shows || []).map(s => `
+              <a href="${s.booking_link || '#'}" target="_blank" class="show-badge" title="Book on BookMyShow">
+                <span class="time">${s.time}</span>
+                <span class="fmt">${s.attributes || 'Standard'}</span>
+              </a>
+            `).join('')}
+          </div>
+        `;
+        container.appendChild(card);
+      }
+    }
+  </script>
+</body>
+</html>
+
