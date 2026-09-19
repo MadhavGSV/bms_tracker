@@ -142,3 +142,4 @@ class TheatreProfiler:
 
 # Global instance
 theatre_profiler = TheatreProfiler()
+
