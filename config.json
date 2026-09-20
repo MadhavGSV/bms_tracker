@@ -23,6 +23,7 @@
   ],
   "auto_track_new_dates": true,
   "check_interval_seconds": 180,
+  "min_user_interval_minutes": 5,
   "notify_flags": {
     "new_theatre": true,
     "new_show": true,

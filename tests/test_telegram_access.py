@@ -221,4 +221,105 @@ async def test_cmd_feedback_forward_to_admin(tmp_path):
     assert "friend_user" in call_kwargs["text"]
 
 
+@pytest.mark.asyncio
+async def test_cmd_interval_hard_deck_non_admin(tmp_path):
+    cfg_file = tmp_path / "test_hard_deck_cfg.json"
+    cfg = Config()
+    cfg.save = MagicMock()
+    cfg.admin_chat_id = "111"
+    cfg.allowed_chat_ids = ["111", "999"]
+    cfg.check_interval_seconds = 300
+    cfg.min_user_interval_minutes = 5
+
+    mock_monitor = MagicMock()
+    handler = MonitorTelegramBot(cfg, mock_monitor)
+
+    update = MagicMock()
+    update.effective_user.id = 999
+    update.effective_user.full_name = "Friend"
+    update.effective_user.username = "friend_user"
+    update.message.reply_html = AsyncMock()
+    context = MagicMock()
+    context.bot.send_message = AsyncMock()
+
+    # Non-admin requests interval below hard deck (e.g. 2 minutes)
+    context.args = ["2"]
+    await handler.cmd_interval(update, context)
+
+    # Verify interval is NOT changed immediately
+    assert cfg.check_interval_seconds == 300
+    # User gets informed that approval is required
+    update.message.reply_html.assert_called_once()
+    assert "Administrator Approval Required" in update.message.reply_html.call_args[0][0]
+
+    # Admin receives notification with inline buttons
+    context.bot.send_message.assert_called_once()
+    call_kwargs = context.bot.send_message.call_args[1]
+    assert call_kwargs["chat_id"] == "111"
+    assert "High-Frequency Interval Request" in call_kwargs["text"]
+    assert "2 minute(s)" in call_kwargs["text"]
+
+    # Non-admin requests interval AT or ABOVE hard deck (e.g. 5 minutes)
+    update.message.reply_html.reset_mock()
+    context.bot.send_message.reset_mock()
+    context.args = ["5"]
+    await handler.cmd_interval(update, context)
+
+    assert cfg.check_interval_seconds == 300
+    update.message.reply_html.assert_called_once()
+    assert "Check interval updated to <b>5 minute(s)</b>" in update.message.reply_html.call_args[0][0]
+    # No request sent to admin
+    context.bot.send_message.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_interval_approval_callback(tmp_path):
+    cfg_file = tmp_path / "test_int_cb_cfg.json"
+    cfg = Config()
+    cfg.save = MagicMock()
+    cfg.admin_chat_id = "111"
+    cfg.allowed_chat_ids = ["111", "999"]
+    cfg.check_interval_seconds = 300
+
+    mock_monitor = MagicMock()
+    handler = MonitorTelegramBot(cfg, mock_monitor)
+
+    # 1. Admin approves the interval request
+    update_cb = MagicMock()
+    update_cb.effective_user.id = 111
+    update_cb.callback_query.data = "appr_int:2:999"
+    update_cb.callback_query.answer = AsyncMock()
+    update_cb.callback_query.edit_message_text = AsyncMock()
+    context = MagicMock()
+    context.bot.send_message = AsyncMock()
+
+    await handler.handle_approval_callback(update_cb, context)
+
+    assert cfg.check_interval_seconds == 120
+    update_cb.callback_query.edit_message_text.assert_called_once()
+    assert "Approved: Check interval updated to 2 minute(s)" in update_cb.callback_query.edit_message_text.call_args[0][0]
+    context.bot.send_message.assert_called_once()
+    assert context.bot.send_message.call_args[1]["chat_id"] == "999"
+    assert "Interval Request Approved" in context.bot.send_message.call_args[1]["text"]
+
+    # 2. Admin rejects an interval request
+    update_cb_rej = MagicMock()
+    update_cb_rej.effective_user.id = 111
+    update_cb_rej.callback_query.data = "rej_int:1:999"
+    update_cb_rej.callback_query.answer = AsyncMock()
+    update_cb_rej.callback_query.edit_message_text = AsyncMock()
+    context.bot.send_message.reset_mock()
+
+    await handler.handle_approval_callback(update_cb_rej, context)
+
+    # Interval remains 120 (not changed to 1 min)
+    assert cfg.check_interval_seconds == 120
+    update_cb_rej.callback_query.edit_message_text.assert_called_once()
+    assert "Rejected: Interval change to 1 minute(s)" in update_cb_rej.callback_query.edit_message_text.call_args[0][0]
+    context.bot.send_message.assert_called_once()
+    assert context.bot.send_message.call_args[1]["chat_id"] == "999"
+    assert "declined by the administrator" in context.bot.send_message.call_args[1]["text"]
+
+
+
 

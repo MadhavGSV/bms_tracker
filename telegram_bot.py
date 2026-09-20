@@ -394,20 +394,25 @@ class MonitorTelegramBot:
             await update.message.reply_text(f"No theatre matching '{th}' found in favourites.")
 
     async def cmd_interval(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
-        """View or change the background check interval in minutes."""
+        """View or change the background check interval in minutes with hard deck protection."""
         if not await self.check_access(update):
             return
 
         current_mins = round(self.config.check_interval_seconds / 60, 1)
+        hard_deck = getattr(self.config, "min_user_interval_minutes", 5)
+        user = update.effective_user
+        is_adm = self.is_admin(user.id)
 
         if not context.args:
+            role_hint = "👑 <i>As Admin, you can set any interval from 1 to 60 minutes.</i>" if is_adm else f"ℹ️ <i>Standard users can set intervals from {hard_deck} to 60 minutes. Intervals below {hard_deck} min require Admin approval.</i>"
             msg = (
                 f"⏱️ <b>Monitoring Check Interval:</b>\n\n"
                 f"Currently checking BookMyShow every <b>{current_mins} minute(s)</b> ({self.config.check_interval_seconds}s).\n\n"
                 "<b>To change the interval:</b>\n"
-                "• <code>/interval 2</code> — Check every 2 minutes (fastest recommended)\n"
                 "• <code>/interval 5</code> — Check every 5 minutes (default balanced)\n"
-                "• <code>/interval 10</code> — Check every 10 minutes (lightweight)\n\n"
+                "• <code>/interval 10</code> — Check every 10 minutes (lightweight)\n"
+                "• <code>/interval 2</code> — High-frequency mode (requires approval for non-admins)\n\n"
+                f"{role_hint}\n\n"
                 "🛡️ <b>Anti-Spam Guarantee:</b>\n"
                 "Background checks run 100% silently. If no new shows, theatres, or tickets are detected, "
                 "no alerts are sent to your chat."
@@ -425,6 +430,44 @@ class MonitorTelegramBot:
             await update.message.reply_text("Interval must be at least 1 minute to avoid BookMyShow rate limits.")
             return
 
+        # Check hard deck for non-admin users
+        if not is_adm and mins < hard_deck:
+            u_str = str(user.id)
+            uname = f"@{user.username}" if user.username else user.full_name
+
+            await update.message.reply_html(
+                f"🛡️ <b>Administrator Approval Required</b>\n\n"
+                f"To protect cloud VPS resources and prevent rate limits, check intervals below <b>{hard_deck} minutes</b> "
+                f"require approval from the administrator.\n\n"
+                f"Your request to set the interval to <b>{mins} minute(s)</b> has been forwarded to the admin for review."
+            )
+
+            if self.config.admin_chat_id:
+                keyboard = [
+                    [
+                        InlineKeyboardButton(f"✅ Approve ({mins}m)", callback_data=f"appr_int:{mins}:{u_str}"),
+                        InlineKeyboardButton("❌ Reject", callback_data=f"rej_int:{mins}:{u_str}")
+                    ]
+                ]
+                admin_msg = (
+                    "⏱️ <b>High-Frequency Interval Request:</b>\n\n"
+                    f"<b>User:</b> {user.full_name} ({uname})\n"
+                    f"<b>Requested Interval:</b> <code>{mins} minute(s)</code> (below {hard_deck}m hard deck)\n"
+                    f"<b>Current Interval:</b> <code>{current_mins} minute(s)</code>\n\n"
+                    "Do you want to approve this high-frequency interval?"
+                )
+                try:
+                    await context.bot.send_message(
+                        chat_id=self.config.admin_chat_id,
+                        text=admin_msg,
+                        parse_mode="HTML",
+                        reply_markup=InlineKeyboardMarkup(keyboard)
+                    )
+                except Exception as e:
+                    logger.error(f"Failed to send interval approval to admin: {e}")
+            return
+
+        # Admin or interval >= hard_deck
         self.config.check_interval_seconds = mins * 60
         self.config.save()
         await update.message.reply_html(
@@ -762,7 +805,44 @@ class MonitorTelegramBot:
             return
 
         data = query.data
-        if not (data.startswith("approve:") or data.startswith("reject:")):
+        if not (data.startswith("approve:") or data.startswith("reject:") or data.startswith("appr_int:") or data.startswith("rej_int:")):
+            return
+
+        # Handle interval approval/rejection
+        if data.startswith("appr_int:") or data.startswith("rej_int:"):
+            parts = data.split(":")
+            if len(parts) != 3:
+                return
+            action, mins_str, target_id = parts
+            try:
+                mins = int(mins_str)
+            except ValueError:
+                return
+
+            if action == "appr_int":
+                self.config.check_interval_seconds = mins * 60
+                self.config.save()
+                await query.edit_message_text(f"✅ Approved: Check interval updated to {mins} minute(s) (requested by User {target_id}).")
+                try:
+                    await context.bot.send_message(
+                        chat_id=target_id,
+                        text=(
+                            f"🎉 <b>Interval Request Approved!</b>\n\n"
+                            f"The administrator has approved your request. Monitoring check interval is now set to <b>{mins} minute(s)</b>."
+                        ),
+                        parse_mode="HTML"
+                    )
+                except Exception as e:
+                    logger.warning(f"Could not notify user {target_id} of interval approval: {e}")
+            elif action == "rej_int":
+                await query.edit_message_text(f"❌ Rejected: Interval change to {mins} minute(s) for User {target_id} was declined.")
+                try:
+                    await context.bot.send_message(
+                        chat_id=target_id,
+                        text=f"❌ Your request to set check interval to {mins} minute(s) was declined by the administrator."
+                    )
+                except Exception:
+                    pass
             return
 
         action, target_id = data.split(":", 1)

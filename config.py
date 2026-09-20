@@ -62,6 +62,7 @@ class Config:
     format_filters: List[str] = field(default_factory=list)  # e.g. ["Dolby Atmos", "PCX", "IMAX", "2D"]
     auto_track_new_dates: bool = True  # Automatically monitor surprise newly opened dates on BMS
     check_interval_seconds: int = 300  # 5 minutes
+    min_user_interval_minutes: int = 5  # Hard deck: regular users cannot set below this without admin approval
     notify_flags: NotifyFlags = field(default_factory=NotifyFlags)
     telegram_bot_token: Optional[str] = None
     telegram_chat_id: Optional[str] = None
