@@ -668,6 +668,41 @@ async def test_start_menu_renders_wizard_buttons(tmp_path):
     assert any("Alert Settings" in label for label in button_labels)
 
 
+@pytest.mark.asyncio
+async def test_text_menu_click_handler(tmp_path):
+    """Tests tapping persistent keyboard options or sending text triggers options without typing."""
+    cfg = Config()
+    cfg.admin_chat_id = "111"
+    cfg.allowed_chat_ids = ["111"]
+    cfg.city = "hyderabad"
+
+    mock_monitor = MagicMock()
+    handler = MonitorTelegramBot(cfg, mock_monitor)
+
+    context = MagicMock()
+    update = MagicMock()
+    update.effective_user.id = 111
+    update.effective_user.first_name = "Rahul"
+    update.message.reply_html = AsyncMock()
+
+    # 1. User sends arbitrary text like "hi" or "hello"
+    update.message.text = "hi"
+    await handler.handle_text_menu_clicks(update, context)
+    update.message.reply_html.assert_called_once()
+    markup = update.message.reply_html.call_args[1]["reply_markup"]
+    btn_texts = [btn.text for row in markup.inline_keyboard for btn in row]
+    assert any("Setup Wizard" in b for b in btn_texts)
+    assert any("Select Movie" in b for b in btn_texts)
+    assert any("All Theatres" in b for b in btn_texts)
+
+    # 2. User taps "🚀 1-Tap Setup Wizard" on bottom keyboard
+    update.message.reply_html.reset_mock()
+    update.message.text = "🚀 1-Tap Setup Wizard"
+    await handler.handle_text_menu_clicks(update, context)
+    update.message.reply_html.assert_called_once()
+    assert "Step 1/5: Select Your City" in update.message.reply_html.call_args[0][0]
+
+
 
 
 

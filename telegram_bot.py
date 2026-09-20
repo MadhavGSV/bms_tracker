@@ -8,13 +8,22 @@ import secrets
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional, Dict, List, Tuple, TYPE_CHECKING
-from telegram import Update, InlineKeyboardMarkup, InlineKeyboardButton
+from telegram import (
+    Update,
+    InlineKeyboardMarkup,
+    InlineKeyboardButton,
+    ReplyKeyboardMarkup,
+    KeyboardButton,
+    BotCommand,
+)
 from telegram.error import BadRequest
 from telegram.ext import (
     Application,
     ApplicationBuilder,
     CommandHandler,
     CallbackQueryHandler,
+    MessageHandler,
+    filters,
     ContextTypes,
 )
 
@@ -120,13 +129,34 @@ class MonitorTelegramBot:
             return True
         return str(user_id) == str(self.config.admin_chat_id)
 
+    async def post_init(self, application: Application):
+        """Register Telegram command shortcuts for the native Telegram [Menu] button."""
+        commands = [
+            BotCommand("setup", "🚀 1-Tap Setup Wizard"),
+            BotCommand("movies", "🎬 Browse Movies"),
+            BotCommand("all_theatres", "🏛️ Browse All Cinemas"),
+            BotCommand("alerts", "🔔 Alert Toggles & Settings"),
+            BotCommand("status", "📊 Current Monitoring Status"),
+            BotCommand("check_now", "⚡ Immediate BMS Check"),
+            BotCommand("help", "❓ Command List & Guide"),
+        ]
+        try:
+            await application.bot.set_my_commands(commands)
+        except Exception as e:
+            logger.warning(f"Could not register Telegram bot menu commands: {e}")
+
     def build_application(self) -> Optional[Application]:
         """Builds and configures the Telegram application."""
         if not self.config.telegram_bot_token:
             logger.info("No TELEGRAM_BOT_TOKEN configured. Interactive bot polling will not start.")
             return None
 
-        self.app = ApplicationBuilder().token(self.config.telegram_bot_token).build()
+        self.app = (
+            ApplicationBuilder()
+            .token(self.config.telegram_bot_token)
+            .post_init(self.post_init)
+            .build()
+        )
 
         # Command handlers
         self.app.add_handler(CommandHandler("start", self.cmd_start))
@@ -172,6 +202,9 @@ class MonitorTelegramBot:
         self.app.add_handler(CommandHandler("revoke", self.cmd_revoke))
         self.app.add_handler(CommandHandler("update", self.cmd_update))
 
+        # Message handler for taps on persistent keyboard and any incoming text
+        self.app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, self.handle_text_menu_clicks))
+
         # Callback query handler for all inline button clicks
         self.app.add_handler(CallbackQueryHandler(self.handle_callback))
 
@@ -205,17 +238,24 @@ class MonitorTelegramBot:
                 self.config.allowed_chat_ids.append(u_str)
             self.config.save()
 
+            keyboard = [
+                [InlineKeyboardButton("🚀 1-Tap Setup Wizard", callback_data="wiz:start")],
+                [
+                    InlineKeyboardButton("🎬 Select Movie", callback_data="wiz:goto:movie"),
+                    InlineKeyboardButton("🏛️ All Theatres", callback_data="allth:p:1"),
+                ],
+                [
+                    InlineKeyboardButton("🔔 Alert Settings", callback_data="wiz:act:alerts"),
+                    InlineKeyboardButton("⚡ Check Now", callback_data="wiz:act:check_now"),
+                ]
+            ]
             msg = (
                 "👑 <b>Welcome, Bot Administrator!</b>\n\n"
                 f"Your User ID <code>{u_str}</code> is registered as the <b>Admin & Owner</b>.\n"
                 "This bot is now private. Only you and users you approve can use it or receive ticket alerts.\n\n"
-                "<b>Admin Quick Guide:</b>\n"
-                "• /invite — Generate a private invite code for friends\n"
-                "• /users — Manage approved users & pending access requests\n"
-                "• /alert — Create and customize ticket alerts\n"
-                "• /help — View all available commands"
+                "👇 <b>Select an option below to get started without typing:</b>"
             )
-            await update.message.reply_html(msg)
+            await update.message.reply_html(msg, reply_markup=InlineKeyboardMarkup(keyboard))
             return
 
         # 2. Approved user
@@ -224,18 +264,22 @@ class MonitorTelegramBot:
             keyboard = [
                 [InlineKeyboardButton("🚀 1-Tap Setup Wizard", callback_data="wiz:start")],
                 [
+                    InlineKeyboardButton("🎬 Select Movie", callback_data="wiz:goto:movie"),
                     InlineKeyboardButton("🏛️ All Theatres", callback_data="allth:p:1"),
+                ],
+                [
                     InlineKeyboardButton("🔔 Alert Settings", callback_data="wiz:act:alerts"),
+                    InlineKeyboardButton("⚡ Check Now", callback_data="wiz:act:check_now"),
                 ],
                 [
                     InlineKeyboardButton("📊 Status", callback_data="wiz:act:status"),
-                    InlineKeyboardButton("⚡ Check Now", callback_data="wiz:act:check_now"),
+                    InlineKeyboardButton("❓ Help Guide", callback_data="wiz:goto:help"),
                 ]
             ]
             msg = (
                 f"🎬 <b>BookMyShow Movie Monitor Active!</b> {is_admin_badge}\n\n"
                 f"Welcome, {user.first_name}!\n\n"
-                "Tap <b>🚀 1-Tap Setup Wizard</b> below to select your movie, theatres, formats, and dates without typing, or pick an option:"
+                "👇 <b>Select an option below to proceed without typing:</b>"
             )
             await update.message.reply_html(msg, reply_markup=InlineKeyboardMarkup(keyboard))
             return
@@ -1915,6 +1959,110 @@ class MonitorTelegramBot:
             ])
             await self._safe_edit(query, msg, markup)
             return
+
+        if data == "wiz:goto:help":
+            text = (
+                "📋 <b>BookMyShow Quick Controls:</b>\n\n"
+                "• Tap <b>🚀 1-Tap Setup Wizard</b> to pick your movie, theatres, formats, and dates.\n"
+                "• Tap <b>🎬 Select Movie</b> to choose from active blockbusters.\n"
+                "• Tap <b>🏛️ All Theatres</b> to view all cinemas in your city with 1-tap add/remove.\n"
+                "• Tap <b>🔔 Alert Settings</b> to toggle notification types on/off with checkboxes.\n"
+                "• Tap <b>⚡ Check Now</b> to run an immediate check on BookMyShow."
+            )
+            markup = InlineKeyboardMarkup([
+                [InlineKeyboardButton("🚀 Launch Setup Wizard", callback_data="wiz:start")],
+                [InlineKeyboardButton("🔙 Back to Menu", callback_data="wiz:goto:menu")]
+            ])
+            await self._safe_edit(query, text, markup)
+            return
+
+        if data == "wiz:goto:menu":
+            keyboard = [
+                [InlineKeyboardButton("🚀 1-Tap Setup Wizard", callback_data="wiz:start")],
+                [
+                    InlineKeyboardButton("🎬 Select Movie", callback_data="wiz:goto:movie"),
+                    InlineKeyboardButton("🏛️ All Theatres", callback_data="allth:p:1"),
+                ],
+                [
+                    InlineKeyboardButton("🔔 Alert Settings", callback_data="wiz:act:alerts"),
+                    InlineKeyboardButton("⚡ Check Now", callback_data="wiz:act:check_now"),
+                ],
+                [
+                    InlineKeyboardButton("📊 Status", callback_data="wiz:act:status"),
+                    InlineKeyboardButton("❓ Help Guide", callback_data="wiz:goto:help"),
+                ]
+            ]
+            msg = (
+                "🎬 <b>BookMyShow Movie Monitor Menu:</b>\n\n"
+                "👇 <b>Select an option below to proceed without typing:</b>"
+            )
+            await self._safe_edit(query, msg, InlineKeyboardMarkup(keyboard))
+            return
+
+    def get_main_reply_keyboard(self) -> ReplyKeyboardMarkup:
+        """Returns the persistent bottom reply keyboard with big 1-tap buttons."""
+        keyboard = [
+            [KeyboardButton("🚀 1-Tap Setup Wizard")],
+            [KeyboardButton("🎬 Select Movie"), KeyboardButton("🏛️ All Theatres")],
+            [KeyboardButton("🔔 Alert Settings"), KeyboardButton("📊 Status")],
+            [KeyboardButton("⚡ Check Now"), KeyboardButton("❓ Help")],
+        ]
+        return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
+
+    async def handle_text_menu_clicks(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Handles taps on the persistent bottom reply keyboard and any incoming text."""
+        if not await self.check_access(update):
+            return
+
+        text = update.message.text.strip() if update.message and update.message.text else ""
+        user_id = update.effective_user.id
+
+        if "Setup Wizard" in text or text.lower() in ("setup", "wizard"):
+            await self.cmd_setup(update, context)
+        elif "Select Movie" in text or text.lower() in ("movies", "movie"):
+            sess = self.get_wizard_session(user_id)
+            msg_text, markup = self.build_movie_step(user_id)
+            await update.message.reply_html(msg_text, reply_markup=markup)
+        elif "All Theatres" in text or text.lower() in ("theatres", "theatre", "cinemas"):
+            await self.cmd_all_theatres(update, context)
+        elif "Alert Settings" in text or text.lower() in ("alerts", "alert", "settings"):
+            await self.cmd_alerts(update, context)
+        elif "Status" in text or text.lower() in ("status", "info"):
+            await self.cmd_status(update, context)
+        elif "Check Now" in text or text.lower() in ("check", "check now"):
+            await self.cmd_check_now(update, context)
+        elif "Help" in text or text.lower() in ("help", "?"):
+            await self.cmd_help(update, context)
+        else:
+            # Fallback for any arbitrary text (e.g. "hi", "hello", or typing anything) -> Show options immediately!
+            keyboard = [
+                [InlineKeyboardButton("🚀 1-Tap Setup Wizard", callback_data="wiz:start")],
+                [
+                    InlineKeyboardButton("🎬 Select Movie", callback_data="wiz:goto:movie"),
+                    InlineKeyboardButton("🏛️ All Theatres", callback_data="allth:p:1"),
+                ],
+                [
+                    InlineKeyboardButton("🔔 Alert Settings", callback_data="wiz:act:alerts"),
+                    InlineKeyboardButton("⚡ Check Now", callback_data="wiz:act:check_now"),
+                ],
+                [
+                    InlineKeyboardButton("📊 Status", callback_data="wiz:act:status"),
+                    InlineKeyboardButton("❓ Help Guide", callback_data="wiz:goto:help"),
+                ]
+            ]
+            first_name = update.effective_user.first_name if update.effective_user else "there"
+            reply_msg = (
+                f"👋 <b>Hi, {first_name}!</b>\n\n"
+                "You can select any option below without typing anything:\n\n"
+                "• Tap <b>🚀 1-Tap Setup Wizard</b> to pick your movie, theatres, formats, and dates.\n"
+                "• Tap <b>🎬 Select Movie</b> to choose from active blockbusters.\n"
+                "• Tap <b>🏛️ All Theatres</b> to browse and toggle cinemas in your city.\n"
+                "• Tap <b>🔔 Alert Settings</b> to toggle notifications with 1 tap."
+            )
+            await update.message.reply_html(
+                reply_msg,
+                reply_markup=InlineKeyboardMarkup(keyboard)
+            )
 
 
 
