@@ -77,33 +77,54 @@ class StateManager:
             logger.error(f"Failed to save state to {self.filepath}: {e}")
 
     def is_theatre_favourite(self, theatre_name: str, favourite_theatres: List[str]) -> bool:
-        """Matches theatre name against favourite theatres list (case-insensitive substring and alias match)."""
-        name_clean = theatre_name.lower()
+        """Matches theatre name against favourite theatres list (case-insensitive substring, alphanumeric normalization and alias match)."""
+        import re
+        norm_theatre = re.sub(r"[^a-z0-9]", " ", theatre_name.lower())
+        theatre_tokens = set(norm_theatre.split())
+
         for fav in favourite_theatres:
-            fav_clean = fav.lower()
-            if fav_clean in name_clean or name_clean in fav_clean:
+            norm_fav = re.sub(r"[^a-z0-9]", " ", fav.lower())
+            fav_tokens = set(norm_fav.split())
+
+            # 1. Exact normalized substring match
+            if norm_fav.strip() and (norm_fav.strip() in norm_theatre or norm_theatre.strip() in norm_fav):
                 return True
-            # Aliases
-            # AAA Cinemas is famously Allu Arjun's cinema ("Allu Cinemas", "Allu Arjun Cinemas")
-            if any(a in fav_clean for a in ["allu", "allu cinemas", "aaa cinemas", "aaa"]) and any(a in name_clean for a in ["allu", "aaa"]):
+
+            # 2. Meaningful tokens subset match
+            meaningful_fav_tokens = {
+                t for t in fav_tokens
+                if t not in {"cinema", "cinemas", "multiplex", "mall", "theatre", "theatres", "hyderabad"}
+            }
+            if meaningful_fav_tokens and meaningful_fav_tokens.issubset(theatre_tokens):
                 return True
-            # AMB Cinemas is Mahesh Babu's cinema
-            if any(a in fav_clean for a in ["amb", "mahesh babu", "mahesh"]) and any(a in name_clean for a in ["amb", "mahesh"]):
+
+            # 3. Aliases & landmark match
+            # PVR Atrium
+            if "atrium" in fav_tokens and "atrium" in theatre_tokens:
                 return True
-            # Prasads PCX / Big Screen
-            if any(a in fav_clean for a in ["prasads", "pcx", "big screen"]) and any(a in name_clean for a in ["prasads", "pcx"]):
+            # PVR Inorbit
+            if "inorbit" in fav_tokens and "inorbit" in theatre_tokens:
+                return True
+            # AAA Cinemas / Allu Arjun Cinemas
+            if any(a in fav_tokens for a in ["allu", "aaa"]) and any(a in theatre_tokens for a in ["allu", "aaa"]):
+                return True
+            # AMB Cinemas (Mahesh Babu)
+            if any(a in fav_tokens for a in ["amb", "mahesh"]) and any(a in theatre_tokens for a in ["amb", "mahesh"]):
+                return True
+            # Prasads Multiplex / PCX / Big Screen
+            if (any(a in fav_tokens for a in ["prasads", "pcx", "big"]) or "big screen" in norm_fav) and any(a in theatre_tokens for a in ["prasads", "pcx"]):
                 return True
             # Urvashi (Bangalore)
-            if "urvashi" in fav_clean and "urvashi" in name_clean:
+            if "urvashi" in fav_tokens and "urvashi" in theatre_tokens:
                 return True
             # Sathyam & Palazzo (Chennai)
-            if any(a in fav_clean for a in ["sathyam", "palazzo"]) and any(a in name_clean for a in ["sathyam", "palazzo"]):
+            if any(a in fav_tokens for a in ["sathyam", "palazzo"]) and any(a in theatre_tokens for a in ["sathyam", "palazzo"]):
                 return True
             # Palladium & Jio World (Mumbai)
-            if any(a in fav_clean for a in ["palladium", "jio world"]) and any(a in name_clean for a in ["palladium", "jio world"]):
+            if any(a in fav_tokens for a in ["palladium", "jio"]) and any(a in theatre_tokens for a in ["palladium", "jio"]):
                 return True
             # Priya & Select Citywalk (Delhi-NCR)
-            if any(a in fav_clean for a in ["priya", "select citywalk"]) and any(a in name_clean for a in ["priya", "select citywalk"]):
+            if any(a in fav_tokens for a in ["priya", "citywalk"]) and any(a in theatre_tokens for a in ["priya", "citywalk"]):
                 return True
         return False
 

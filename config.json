@@ -1,16 +1,15 @@
 {
-  "movie_title": "Avengers Endgame",
+  "movie_title": "Resident Evil",
   "movie_url": null,
-  "city": "hyderabad",
-  "city_code": "HYD",
+  "city": "bengaluru",
+  "city_code": "BANG",
   "monitored_dates": [],
   "theatre_mode": "favourites",
   "favourite_theatres": [
-    "AMB Cinemas",
-    "Prasads Multiplex",
-    "AAA Cinemas: Ameerpet",
-    "PVR: Nexus Mall, Kukatpally",
-    "INOX GVK One"
+    "Urvashi Cinema",
+    "PVR: Vega City, Bannerghatta Road",
+    "PVR: Orion Mall, Rajajinagar",
+    "PVR: Forum Mall, Koramangala"
   ],
   "format_filters": [
     "Dolby Atmos"

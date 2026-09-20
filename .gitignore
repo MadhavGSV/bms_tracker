@@ -23,6 +23,10 @@ Thumbs.db
 
 # Runtime State & Scraped Cache
 state.json
+paradise_state.json
+test_dummy_state.json
 available_movies.json
+available_movies_*.json
 current_shows.json
 feedback.jsonl
+*.log
