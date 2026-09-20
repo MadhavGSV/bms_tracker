@@ -21,6 +21,7 @@ DASHBOARD_HTML_PATH = Path(__file__).parent / "templates" / "dashboard.html"
 class ConfigUpdateRequest(BaseModel):
     movie_title: Optional[str] = None
     movie_url: Optional[str] = None
+    city: Optional[str] = None
     theatre_mode: Optional[str] = None
     favourite_theatres: Optional[List[str]] = None
     format_filters: Optional[List[str]] = None
@@ -111,6 +112,14 @@ def create_app(monitor=None) -> FastAPI:
                 return json.load(f)
         return {"dates": {}}
 
+    @app.get("/api/cities")
+    async def get_cities():
+        from config import SUPPORTED_CITIES, CITY_DEFAULT_FAVOURITES
+        return {
+            "cities": SUPPORTED_CITIES,
+            "default_favourites": CITY_DEFAULT_FAVOURITES
+        }
+
     @app.get("/api/theatres/formats")
     async def get_theatre_formats():
         from theatre_profiler import theatre_profiler
@@ -121,6 +130,12 @@ def create_app(monitor=None) -> FastAPI:
     async def update_config(req: ConfigUpdateRequest):
         m = app.state.monitor
         cfg = m.config
+
+        if req.city and req.city.strip().lower() != cfg.city.lower():
+            cfg.set_city(req.city, update_favourites=(req.favourite_theatres is None))
+            m.bms_client.city = cfg.city
+            m.bms_client.city_code = cfg.city_code
+            m.state_manager.is_first_run = True
 
         if req.movie_title and req.movie_title != cfg.movie_title:
             cfg.movie_title = req.movie_title.strip()

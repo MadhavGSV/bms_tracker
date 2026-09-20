@@ -62,6 +62,7 @@ class MonitorTelegramBot:
         self.app.add_handler(CommandHandler("help", self.cmd_help))
         self.app.add_handler(CommandHandler("status", self.cmd_status))
         self.app.add_handler(CommandHandler("movie", self.cmd_movie))
+        self.app.add_handler(CommandHandler("city", self.cmd_city))
         self.app.add_handler(CommandHandler("dates", self.cmd_dates))
         self.app.add_handler(CommandHandler("add_date", self.cmd_add_date))
         self.app.add_handler(CommandHandler("remove_date", self.cmd_remove_date))
@@ -221,6 +222,7 @@ class MonitorTelegramBot:
             "/start_monitor — Resume periodic checks\n"
             "/stop_monitor — Pause periodic checks\n\n"
             "<b>Customization:</b>\n"
+            "/city [name] — Switch active city (Bengaluru, Mumbai, Delhi, Chennai, Hyderabad, etc.)\n"
             "/movie &lt;title&gt; — Change monitored movie\n"
             "/formats &lt;formats&gt; — Filter by screen format\n"
             "/theatres — View favourite theatres and mode\n"
@@ -248,7 +250,7 @@ class MonitorTelegramBot:
         msg = (
             f"📊 <b>Monitoring Status: {status_str}</b>\n\n"
             f"<b>Movie:</b> {self.config.movie_title}\n"
-            f"<b>City:</b> {self.config.city.title()}\n\n"
+            f"<b>City:</b> {self.config.city.title()} ({self.config.city_code})\n\n"
             f"<b>Dates Monitored:</b>\n{dates_str}\n\n"
             f"<b>Theatre Mode:</b> {mode_str}\n"
             f"<b>Favourites:</b> {favs_str}\n"
@@ -257,6 +259,50 @@ class MonitorTelegramBot:
             f"<b>Last Checked:</b> {self.monitor.state_manager.last_checked or 'Never'}"
         )
         await update.message.reply_html(msg)
+
+    async def cmd_city(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """View or change the active city for BookMyShow monitoring."""
+        if not await self.check_access(update):
+            return
+
+        current_city = self.config.city.title()
+        current_code = self.config.city_code
+
+        if not context.args:
+            lines = [
+                f"📍 <b>Current City:</b> {current_city} (<code>{current_code}</code>)\n",
+                "<b>To switch your active city:</b>",
+                "• <code>/city bengaluru</code> — Bengaluru (BANG)",
+                "• <code>/city mumbai</code> — Mumbai (MUM)",
+                "• <code>/city hyderabad</code> — Hyderabad (HYD)",
+                "• <code>/city delhi</code> — Delhi-NCR (NCR)",
+                "• <code>/city chennai</code> — Chennai (CHEN)",
+                "• <code>/city pune</code> — Pune (PUNE)",
+                "• <code>/city kochi</code> — Kochi (KOCH)",
+                "• <code>/city kolkata</code> — Kolkata (KOLK)",
+                "• <code>/city ahmedabad</code> — Ahmedabad (AHD)",
+                "• <code>/city chandigarh</code> — Chandigarh (CHD)",
+                "\n<i>Switching city automatically seeds the top flagship cinemas and formats for that city!</i>"
+            ]
+            await update.message.reply_html("\n".join(lines))
+            return
+
+        new_city = " ".join(context.args).strip()
+        success = self.config.set_city(new_city, update_favourites=True)
+        if success:
+            self.monitor.bms_client.city = self.config.city
+            self.monitor.bms_client.city_code = self.config.city_code
+            self.monitor.state_manager.is_first_run = True
+            self.config.save()
+
+            favs_str = ", ".join(self.config.favourite_theatres) if self.config.favourite_theatres else "None"
+            await update.message.reply_html(
+                f"✅ <b>Active City Changed to: {self.config.city.title()} ({self.config.city_code})</b>\n\n"
+                f"⭐ <b>Top Flagship Cinemas Seeded:</b>\n{favs_str}\n\n"
+                f"Use <code>/movies</code> to check current releases or <code>/alert &lt;Movie&gt;</code> to set an alert."
+            )
+        else:
+            await update.message.reply_text(f"Could not change city to '{new_city}'.")
 
     async def cmd_movie(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         """Set new movie title or URL."""

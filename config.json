@@ -12,17 +12,16 @@
   "theatre_mode": "favourites",
   "favourite_theatres": [
     "AMB Cinemas",
-    "PVR Nexus Mall",
-    "AAA Cinemas",
-    "Prasads",
-    "INOX GVK"
+    "Prasads Multiplex",
+    "AAA Cinemas: Ameerpet",
+    "PVR: Nexus Mall, Kukatpally",
+    "INOX GVK One"
   ],
   "format_filters": [
-    "IMAX",
-    "PCX"
+    "Dolby Atmos"
   ],
   "auto_track_new_dates": true,
-  "check_interval_seconds": 180,
+  "check_interval_seconds": 300,
   "min_user_interval_minutes": 5,
   "notify_flags": {
     "new_theatre": true,

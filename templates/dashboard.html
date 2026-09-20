@@ -653,7 +653,18 @@
         <span class="hero-label">Target Movie & City</span>
         <h1 id="heroMovieTitle" class="hero-title">Resident Evil</h1>
         <div class="hero-badges">
-          <span id="badgeCity" class="badge">📍 Hyderabad (HYD)</span>
+          <select id="selectCity" onchange="onCityChange(this.value)" style="padding: 0.25rem 0.6rem; font-size: 0.8rem; background: var(--bg-card); color: #38bdf8; border: 1px solid #38bdf8; border-radius: 6px; cursor: pointer; font-weight: 600;">
+            <option value="hyderabad">📍 Hyderabad (HYD)</option>
+            <option value="bengaluru">📍 Bengaluru (BANG)</option>
+            <option value="mumbai">📍 Mumbai (MUM)</option>
+            <option value="national-capital-region-ncr">📍 Delhi-NCR (NCR)</option>
+            <option value="chennai">📍 Chennai (CHEN)</option>
+            <option value="pune">📍 Pune (PUNE)</option>
+            <option value="kochi">📍 Kochi (KOCH)</option>
+            <option value="kolkata">📍 Kolkata (KOLK)</option>
+            <option value="ahmedabad">📍 Ahmedabad (AHD)</option>
+            <option value="chandigarh">📍 Chandigarh (CHD)</option>
+          </select>
           <span id="badgeBooking" class="badge live">🎟️ Tickets Live</span>
           <span id="badgeInterval" class="badge">⏱️ Every 5 min</span>
           <span id="badgeLastChecked" class="badge">🕒 Last Checked: Just now</span>
@@ -803,14 +814,9 @@
           </div>
 
           <div style="border-top: 1px solid var(--border-color); padding-top: 0.75rem; margin-top: 0.5rem;">
-            <div class="setting-desc" style="margin-bottom: 0.5rem;">Quick Add Flagship Hyderabad Cinemas:</div>
-            <div class="chips-group">
-              <span class="chip" onclick="quickAddFav('AAA Cinemas: Ameerpet')">+ Allu Cinemas (AAA)</span>
-              <span class="chip" onclick="quickAddFav('AMB Cinemas')">+ AMB Cinemas</span>
-              <span class="chip" onclick="quickAddFav('Prasads Multiplex')">+ Prasads</span>
-              <span class="chip" onclick="quickAddFav('PVR Nexus Mall')">+ PVR Nexus</span>
-              <span class="chip" onclick="quickAddFav('INOX GVK One')">+ INOX GVK One</span>
-              <span class="chip" onclick="quickAddFav('Cinepolis')">+ Cinepolis</span>
+            <div id="quickAddTitle" class="setting-desc" style="margin-bottom: 0.5rem;">Quick Add Flagship Cinemas:</div>
+            <div id="quickAddChips" class="chips-group">
+              <!-- Dynamically rendered per active city -->
             </div>
           </div>
         </div>
@@ -1015,8 +1021,103 @@ python main.py
         }
       });
 
+      // City Selector & Quick Add Flagships
+      const citySelect = document.getElementById('selectCity');
+      if (citySelect && cfg.city) {
+        citySelect.value = cfg.city;
+      }
+      renderQuickAddChips(cfg.city || 'hyderabad');
+
       // Interval chips
       renderIntervalChips(cfg.check_interval_seconds);
+    }
+
+    const CITY_FLAGSHIPS = {
+      'hyderabad': [
+        { label: '+ Allu Cinemas (AAA)', name: 'AAA Cinemas: Ameerpet' },
+        { label: '+ AMB Cinemas', name: 'AMB Cinemas: Gachibowli' },
+        { label: '+ Prasads', name: 'Prasads Multiplex: Hyderabad' },
+        { label: '+ PVR Nexus', name: 'PVR: Nexus Mall, Kukatpally' },
+        { label: '+ INOX GVK One', name: 'INOX GVK One, Banjara Hills: Hyderabad' },
+        { label: '+ Inorbit IMAX', name: 'PVR: Inorbit Mall, Cyberabad' }
+      ],
+      'bengaluru': [
+        { label: '+ Urvashi 4K Laser', name: 'Urvashi Cinema: Lalbagh Road' },
+        { label: '+ Vega City IMAX', name: 'PVR: Vega City, Bannerghatta Road' },
+        { label: '+ Orion P[XL]', name: 'PVR: Orion Mall, Rajajinagar' },
+        { label: '+ Forum Koramangala', name: 'PVR: Forum Mall, Koramangala' },
+        { label: '+ Phoenix Whitefield', name: 'PVR: Phoenix Marketcity, Whitefield' },
+        { label: '+ Garuda Insignia', name: 'INOX: Garuda Mall, Magrath Road' }
+      ],
+      'mumbai': [
+        { label: '+ Phoenix Palladium IMAX', name: 'PVR: Phoenix Palladium, Lower Parel' },
+        { label: '+ Maison PVR Jio World', name: 'Maison PVR: Jio World Drive, BKC' },
+        { label: '+ Jio World Maison INOX', name: 'Jio World Plaza: Maison INOX, BKC' },
+        { label: '+ Megaplex Inorbit Malad', name: 'PVR: INOX Megaplex, Inorbit Mall Malad' },
+        { label: '+ Viviana IMAX Thane', name: 'Cinepolis: Viviana Mall, Thane' }
+      ],
+      'national-capital-region-ncr': [
+        { label: '+ Priya P[XL] Laser', name: 'PVR: Priya, Vasant Vihar' },
+        { label: '+ Select Citywalk IMAX', name: 'PVR: Select Citywalk, Saket' },
+        { label: '+ Logix IMAX Noida', name: 'PVR: Logix City Center, Noida' },
+        { label: '+ Ambience Director\'s Cut', name: 'PVR: Director\'s Cut, Ambience Mall Vasant Kunj' },
+        { label: '+ Plaza CP', name: 'PVR: Plaza, Connaught Place' }
+      ],
+      'chennai': [
+        { label: '+ Sathyam Cinemas', name: 'SPI: Sathyam Cinemas, Royapettah' },
+        { label: '+ Palazzo IMAX', name: 'SPI: Palazzo Cinemas, Nexus Vijaya Mall' },
+        { label: '+ Grand Galada P[XL]', name: 'PVR: Grand Galada, Pallavaram' },
+        { label: '+ Vettri RGB Laser', name: 'Vettri Theatres: Chromepet' },
+        { label: '+ Escape Cinemas', name: 'SPI: Escape Cinemas, Express Avenue Mall' },
+        { label: '+ Rohini Silver Screens', name: 'Rohini Silver Screens: Koyambedu' }
+      ],
+      'pune': [
+        { label: '+ Seasons Mall IMAX', name: 'Cinepolis: Seasons Mall, Magarpatta' },
+        { label: '+ Phoenix Marketcity P[XL]', name: 'PVR: Phoenix Marketcity, Viman Nagar' },
+        { label: '+ Bund Garden Insignia', name: 'INOX: Bund Garden Road' }
+      ],
+      'kochi': [
+        { label: '+ Lulu Mall IMAX/4DX', name: 'PVR: Lulu Mall, Edapally' },
+        { label: '+ Centre Square VIP', name: 'Cinepolis: Centre Square Mall' },
+        { label: '+ Shenoys 4K Laser', name: 'Shenoys Theatre: MG Road' }
+      ]
+    };
+
+    function renderQuickAddChips(city) {
+      const titleEl = document.getElementById('quickAddTitle');
+      const chipsEl = document.getElementById('quickAddChips');
+      if (!chipsEl) return;
+
+      const cKey = (city || 'hyderabad').toLowerCase();
+      const flagships = CITY_FLAGSHIPS[cKey] || CITY_FLAGSHIPS['hyderabad'];
+      
+      const cityName = cKey === 'national-capital-region-ncr' ? 'Delhi-NCR' : cKey.charAt(0).toUpperCase() + cKey.slice(1);
+      if (titleEl) titleEl.textContent = `Quick Add Flagship ${cityName} Cinemas:`;
+
+      chipsEl.innerHTML = flagships.map(f => 
+        `<span class="chip" onclick="quickAddFav('${f.name.replace(/'/g, "\\'")}');">${f.label}</span>`
+      ).join('');
+    }
+
+    async function onCityChange(city) {
+      showToast(`Switching city to ${city.toUpperCase()}...`);
+      try {
+        const res = await fetch('/api/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ city: city })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          currentConfig = data.config;
+          syncConfigUI(currentConfig);
+          showToast(`✅ Switched to ${city.toUpperCase()}! Flagship cinemas & formats updated.`);
+          refreshMoviesList();
+          fetchTheatreCatalog();
+        }
+      } catch (e) {
+        showToast(`❌ Failed to switch city: ${e.message}`);
+      }
     }
 
     function renderIntervalChips(intervalSec) {

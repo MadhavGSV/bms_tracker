@@ -69,3 +69,22 @@ def test_health_endpoint(client):
     assert data["movie"] == "Resident Evil"
 
 
+def test_api_cities_and_city_update(client):
+    # 1. Fetch cities
+    res = client.get("/api/cities")
+    assert res.status_code == 200
+    cities = res.json()["cities"]
+    assert "bengaluru" in cities
+    assert "mumbai" in cities
+    assert "chennai" in cities
+
+    # 2. Switch city to Bengaluru
+    res_update = client.post("/api/config", json={"city": "bengaluru"})
+    assert res_update.status_code == 200
+    data = res_update.json()
+    assert data["config"]["city"] == "bengaluru"
+    assert data["config"]["city_code"] == "BANG"
+    assert any("Urvashi" in t or "Vega City" in t for t in data["config"]["favourite_theatres"])
+
+
+

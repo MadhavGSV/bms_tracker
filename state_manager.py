@@ -93,6 +93,18 @@ class StateManager:
             # Prasads PCX / Big Screen
             if any(a in fav_clean for a in ["prasads", "pcx", "big screen"]) and any(a in name_clean for a in ["prasads", "pcx"]):
                 return True
+            # Urvashi (Bangalore)
+            if "urvashi" in fav_clean and "urvashi" in name_clean:
+                return True
+            # Sathyam & Palazzo (Chennai)
+            if any(a in fav_clean for a in ["sathyam", "palazzo"]) and any(a in name_clean for a in ["sathyam", "palazzo"]):
+                return True
+            # Palladium & Jio World (Mumbai)
+            if any(a in fav_clean for a in ["palladium", "jio world"]) and any(a in name_clean for a in ["palladium", "jio world"]):
+                return True
+            # Priya & Select Citywalk (Delhi-NCR)
+            if any(a in fav_clean for a in ["priya", "select citywalk"]) and any(a in name_clean for a in ["priya", "select citywalk"]):
+                return True
         return False
 
     def detect_changes(

@@ -321,5 +321,45 @@ async def test_interval_approval_callback(tmp_path):
     assert "declined by the administrator" in context.bot.send_message.call_args[1]["text"]
 
 
+@pytest.mark.asyncio
+async def test_cmd_city_switch(tmp_path):
+    cfg_file = tmp_path / "test_city_cfg.json"
+    cfg = Config()
+    cfg.save = MagicMock()
+    cfg.admin_chat_id = "111"
+    cfg.allowed_chat_ids = ["111"]
+
+    mock_monitor = MagicMock()
+    mock_monitor.bms_client = MagicMock()
+    mock_monitor.state_manager = MagicMock()
+    handler = MonitorTelegramBot(cfg, mock_monitor)
+
+    update = MagicMock()
+    update.effective_user.id = 111
+    update.message.reply_html = AsyncMock()
+    context = MagicMock()
+
+    # 1. View cities
+    context.args = []
+    await handler.cmd_city(update, context)
+    update.message.reply_html.assert_called_once()
+    assert "Current City:" in update.message.reply_html.call_args[0][0]
+    assert "Bengaluru" in update.message.reply_html.call_args[0][0]
+
+    # 2. Switch city to Mumbai
+    update.message.reply_html.reset_mock()
+    context.args = ["mumbai"]
+    await handler.cmd_city(update, context)
+
+    assert cfg.city == "mumbai"
+    assert cfg.city_code == "MUM"
+    assert mock_monitor.bms_client.city == "mumbai"
+    assert mock_monitor.bms_client.city_code == "MUM"
+    assert mock_monitor.state_manager.is_first_run is True
+    update.message.reply_html.assert_called_once()
+    assert "Active City Changed to: Mumbai (MUM)" in update.message.reply_html.call_args[0][0]
+
+
+
 
 

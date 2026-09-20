@@ -39,12 +39,54 @@ class NotifyFlags:
         )
 
 
+SUPPORTED_CITIES = {
+    "hyderabad": {"code": "HYD", "name": "Hyderabad", "slug": "hyderabad"},
+    "bengaluru": {"code": "BANG", "name": "Bengaluru", "slug": "bengaluru"},
+    "bangalore": {"code": "BANG", "name": "Bengaluru", "slug": "bengaluru"},
+    "mumbai": {"code": "MUM", "name": "Mumbai", "slug": "mumbai"},
+    "delhi": {"code": "NCR", "name": "Delhi-NCR", "slug": "national-capital-region-ncr"},
+    "delhi-ncr": {"code": "NCR", "name": "Delhi-NCR", "slug": "national-capital-region-ncr"},
+    "ncr": {"code": "NCR", "name": "Delhi-NCR", "slug": "national-capital-region-ncr"},
+    "chennai": {"code": "CHEN", "name": "Chennai", "slug": "chennai"},
+    "pune": {"code": "PUNE", "name": "Pune", "slug": "pune"},
+    "kochi": {"code": "KOCH", "name": "Kochi", "slug": "kochi"},
+    "kolkata": {"code": "KOLK", "name": "Kolkata", "slug": "kolkata"},
+    "ahmedabad": {"code": "AHD", "name": "Ahmedabad", "slug": "ahmedabad"},
+    "chandigarh": {"code": "CHD", "name": "Chandigarh", "slug": "chandigarh"}
+}
+
+CITY_DEFAULT_FAVOURITES = {
+    "hyderabad": ["AMB Cinemas", "Prasads Multiplex", "AAA Cinemas: Ameerpet", "PVR: Nexus Mall, Kukatpally", "INOX GVK One"],
+    "bengaluru": ["Urvashi Cinema", "PVR: Vega City, Bannerghatta Road", "PVR: Orion Mall, Rajajinagar", "PVR: Forum Mall, Koramangala"],
+    "mumbai": ["PVR: Phoenix Palladium, Lower Parel", "Maison PVR: Jio World Drive", "PVR: INOX Megaplex, Inorbit Mall Malad", "Cinepolis: Viviana Mall, Thane"],
+    "national-capital-region-ncr": ["PVR: Priya, Vasant Vihar", "PVR: Select Citywalk, Saket", "PVR: Logix City Center, Noida", "PVR: Director's Cut"],
+    "chennai": ["SPI: Sathyam Cinemas, Royapettah", "SPI: Palazzo Cinemas, Nexus Vijaya Mall", "PVR: Grand Galada, Pallavaram", "Vettri Theatres: Chromepet"],
+    "pune": ["Cinepolis: Seasons Mall, Magarpatta", "PVR: Phoenix Marketcity, Viman Nagar"],
+    "kochi": ["PVR: Lulu Mall, Edapally", "Cinepolis: Centre Square Mall", "Shenoys Theatre: MG Road"]
+}
+
+
 @dataclass
 class Config:
     movie_title: str = "The Paradise"
     movie_url: Optional[str] = None
     city: str = "hyderabad"
     city_code: str = "HYD"
+
+    def set_city(self, city_name: str, update_favourites: bool = True) -> bool:
+        """Sets the active city and corresponding BookMyShow region code."""
+        key = city_name.strip().lower().replace(" ", "-")
+        if key in SUPPORTED_CITIES:
+            info = SUPPORTED_CITIES[key]
+            self.city = info["slug"]
+            self.city_code = info["code"]
+            if update_favourites and self.city in CITY_DEFAULT_FAVOURITES:
+                self.favourite_theatres = list(CITY_DEFAULT_FAVOURITES[self.city])
+            return True
+        # Custom city fallback
+        self.city = key
+        self.city_code = key[:3].upper()
+        return True
     monitored_dates: List[str] = field(default_factory=lambda: [
         "2026-09-20",
         "2026-09-21",
