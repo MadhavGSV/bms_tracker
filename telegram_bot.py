@@ -1,6 +1,7 @@
 """Interactive Telegram Bot for BookMyShow Monitor controls."""
 
 from __future__ import annotations
+import asyncio
 import json
 import logging
 import secrets
@@ -92,6 +93,7 @@ class MonitorTelegramBot:
         self.app.add_handler(CommandHandler("users", self.cmd_users))
         self.app.add_handler(CommandHandler("approve", self.cmd_approve))
         self.app.add_handler(CommandHandler("revoke", self.cmd_revoke))
+        self.app.add_handler(CommandHandler("update", self.cmd_update))
 
         # Callback query handler for inline button approval
         self.app.add_handler(CallbackQueryHandler(self.handle_approval_callback))
@@ -204,6 +206,7 @@ class MonitorTelegramBot:
                 "/users — List authorized users & pending requests\n"
                 "/approve &lt;user_id&gt; — Manually approve a user\n"
                 "/revoke &lt;user_id&gt; — Remove access for a user\n"
+                "/update — Pull latest code & updates from GitHub\n"
             )
 
         msg = (
@@ -1081,6 +1084,43 @@ class MonitorTelegramBot:
                 pass
         else:
             await update.message.reply_text(f"User ID {target_id} is not in the approved users list.")
+
+    async def cmd_update(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Pulls the latest code from GitHub and reloads configuration (Admin only)."""
+        if not await self.check_access(update):
+            return
+        if not self.is_admin(update.effective_user.id):
+            await update.message.reply_text("⛔ Only the administrator can trigger system updates.")
+            return
+
+        status_msg = await update.message.reply_html("🔄 <b>Checking GitHub for latest updates...</b>")
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                "git", "pull", "origin", "main",
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE
+            )
+            stdout, stderr = await proc.communicate()
+            out = (stdout.decode("utf-8", errors="replace") + stderr.decode("utf-8", errors="replace")).strip()
+
+            if "Already up to date" in out:
+                await status_msg.edit_text("✅ <b>Codebase is already up to date with GitHub main!</b>", parse_mode="HTML")
+            else:
+                # Reload config and profiler
+                self.config = Config.load()
+                self.monitor.config = self.config
+                from theatre_profiler import theatre_profiler
+                theatre_profiler.load()
+                await status_msg.edit_text(
+                    f"🎉 <b>Successfully pulled latest updates from GitHub!</b>\n\n"
+                    f"<pre>{out[:1000]}</pre>\n\n"
+                    f"<i>Active configuration, theatres, and formats reloaded.</i>",
+                    parse_mode="HTML"
+                )
+        except Exception as e:
+            logger.error(f"Error during /update: {e}")
+            await status_msg.edit_text(f"❌ Failed to run git pull: {e}")
+
 
 
 

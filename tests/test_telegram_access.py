@@ -360,6 +360,48 @@ async def test_cmd_city_switch(tmp_path):
     assert "Active City Changed to: Mumbai (MUM)" in update.message.reply_html.call_args[0][0]
 
 
+@pytest.mark.asyncio
+async def test_cmd_update(tmp_path, monkeypatch):
+    cfg_file = tmp_path / "test_upd_cfg.json"
+    cfg = Config()
+    cfg.save = MagicMock()
+    cfg.admin_chat_id = "111"
+    cfg.allowed_chat_ids = ["111", "222"]
+
+    mock_monitor = MagicMock()
+    handler = MonitorTelegramBot(cfg, mock_monitor)
+
+    # 1. Non-admin calls /update -> rejected
+    update_user = MagicMock()
+    update_user.effective_user.id = 222
+    update_user.message.reply_text = AsyncMock()
+    context = MagicMock()
+
+    await handler.cmd_update(update_user, context)
+    update_user.message.reply_text.assert_called_once()
+    assert "Only the administrator can trigger system updates" in update_user.message.reply_text.call_args[0][0]
+
+    # 2. Admin calls /update -> mock subprocess
+    update_admin = MagicMock()
+    update_admin.effective_user.id = 111
+    mock_status_msg = MagicMock()
+    mock_status_msg.edit_text = AsyncMock()
+    update_admin.message.reply_html = AsyncMock(return_value=mock_status_msg)
+
+    async def mock_subprocess(*args, **kwargs):
+        mock_p = MagicMock()
+        mock_p.communicate = AsyncMock(return_value=(b"Already up to date.\n", b""))
+        return mock_p
+
+    monkeypatch.setattr("asyncio.create_subprocess_exec", mock_subprocess)
+
+    await handler.cmd_update(update_admin, context)
+    update_admin.message.reply_html.assert_called_once()
+    mock_status_msg.edit_text.assert_called_once()
+    assert "already up to date" in mock_status_msg.edit_text.call_args[0][0]
+
+
+
 
 
 

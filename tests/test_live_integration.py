@@ -6,6 +6,7 @@ from config import Config
 from monitor import BookMyShowMonitor
 
 
+@pytest.mark.live
 @pytest.mark.asyncio
 async def test_live_bms_client_bypass():
     """Verify that BookMyShowClient loads real BookMyShow without Cloudflare blocking."""
@@ -20,6 +21,7 @@ async def test_live_bms_client_bypass():
         await client.close()
 
 
+@pytest.mark.live
 @pytest.mark.asyncio
 async def test_live_monitor_single_cycle(tmp_path):
     """Verify a live single check cycle using BookMyShowMonitor in dry-run mode."""
