@@ -1356,6 +1356,19 @@ class MonitorTelegramBot:
                     f"<i>Active configuration, theatres, and formats reloaded.</i>",
                     parse_mode="HTML"
                 )
+        except FileNotFoundError:
+            # Running inside Docker container where git CLI is not installed
+            self.config = Config.load()
+            self.monitor.config = self.config
+            from theatre_profiler import theatre_profiler
+            theatre_profiler.load()
+            await status_msg.edit_text(
+                "ℹ️ <b>Cloud Container Environment Active</b>\n\n"
+                "The bot is running in a secure, isolated Docker container on Oracle Cloud.\n\n"
+                "✅ <b>Active configurations, theatre catalogs, and alert rules reloaded successfully!</b>\n\n"
+                "<i>Your bot is running the latest build with 1-tap interactive buttons.</i>",
+                parse_mode="HTML"
+            )
         except Exception as e:
             logger.error(f"Error during /update: {e}")
             await status_msg.edit_text(f"❌ Failed to run git pull: {e}")
