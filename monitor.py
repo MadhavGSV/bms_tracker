@@ -75,7 +75,10 @@ class BookMyShowMonitor:
                     self.config.monitored_dates = valid_dates
                     self.config.save()
 
-                for date_str in self.config.monitored_dates:
+                # If user specified exact dates, only check those; otherwise check today (+ auto-track open carousel dates)
+                dates_to_check = list(valid_dates) if valid_dates else [today_str]
+
+                for date_str in dates_to_check:
                     try:
                         date_state, carousel_dates = await self.bms_client.fetch_showtimes_for_date(
                             movie_slug=slug,
@@ -92,19 +95,17 @@ class BookMyShowMonitor:
                     # Human pacing between date fetches to avoid rate limits
                     await asyncio.sleep(1.5)
 
-                # Contingency: auto-track newly opened dates found in BMS carousel
-                if self.config.auto_track_new_dates and all_carousel_dates:
+                # Auto-track newly opened dates on BMS if user did not lock down specific dates
+                if self.config.auto_track_new_dates and all_carousel_dates and not valid_dates:
                     new_dates_to_fetch = []
                     for cd in all_carousel_dates:
                         if len(cd) == 8 and cd.isdigit():
                             formatted_d = f"{cd[:4]}-{cd[4:6]}-{cd[6:]}"
-                            if formatted_d not in self.config.monitored_dates:
+                            if formatted_d != today_str and formatted_d not in current_dates:
                                 new_dates_to_fetch.append(formatted_d)
-                                self.config.monitored_dates.append(formatted_d)
 
                     if new_dates_to_fetch:
                         logger.info(f"Auto-tracking newly opened dates on BMS: {new_dates_to_fetch}")
-                        self.config.save()
                         for nd in new_dates_to_fetch:
                             try:
                                 d_state, _ = await self.bms_client.fetch_showtimes_for_date(

@@ -87,12 +87,7 @@ class Config:
         self.city = key
         self.city_code = key[:3].upper()
         return True
-    monitored_dates: List[str] = field(default_factory=lambda: [
-        "2026-09-20",
-        "2026-09-21",
-        "2026-09-22",
-        "2026-09-23",
-    ])
+    monitored_dates: List[str] = field(default_factory=list)  # Empty = auto-track today and newly opened BMS dates
     theatre_mode: str = TheatreMode.FAVOURITES.value  # "all" or "favourites"
     favourite_theatres: List[str] = field(default_factory=lambda: [
         "AMB Cinemas",

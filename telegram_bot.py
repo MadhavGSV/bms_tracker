@@ -84,6 +84,8 @@ class MonitorTelegramBot:
         self.app.add_handler(CommandHandler("check_now", self.cmd_check_now))
         self.app.add_handler(CommandHandler("start_monitor", self.cmd_start_monitor))
         self.app.add_handler(CommandHandler("stop_monitor", self.cmd_stop_monitor))
+        self.app.add_handler(CommandHandler("dates", self.cmd_dates))
+        self.app.add_handler(CommandHandler("date", self.cmd_dates))
         self.app.add_handler(CommandHandler("feedback", self.cmd_feedback))
         self.app.add_handler(CommandHandler("report", self.cmd_feedback))
 
@@ -220,6 +222,7 @@ class MonitorTelegramBot:
             "/theatre_formats — Check cinema screen formats\n\n"
             "<b>Monitoring Controls:</b>\n"
             "/status — View current monitoring configuration\n"
+            "/dates [all|today|YYYY-MM-DD] — View or set monitored dates\n"
             "/interval [min] — View or change check interval\n"
             "/check_now — Trigger an immediate check cycle\n"
             "/start_monitor — Resume periodic checks\n"
@@ -245,7 +248,10 @@ class MonitorTelegramBot:
 
         status_str = "ACTIVE" if self.monitor.is_running else "PAUSED"
         mode_str = "Favourite theatres only" if self.config.theatre_mode == TheatreMode.FAVOURITES.value else "All theatres"
-        dates_str = "\n".join([f"• {d}" for d in self.config.monitored_dates]) or "None"
+        if not self.config.monitored_dates:
+            dates_str = "• All available dates on BookMyShow (Auto-tracked)"
+        else:
+            dates_str = "\n".join([f"• {d}" for d in self.config.monitored_dates])
         favs_str = ", ".join(self.config.favourite_theatres) or "None"
         fmt_str = ", ".join(self.config.format_filters) if getattr(self.config, "format_filters", []) else "All Formats"
         interval_min = round(self.config.check_interval_seconds / 60, 1)
@@ -307,6 +313,64 @@ class MonitorTelegramBot:
         else:
             await update.message.reply_text(f"Could not change city to '{new_city}'.")
 
+    async def cmd_dates(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """View or configure monitored dates."""
+        if not await self.check_access(update):
+            return
+
+        if not context.args:
+            if not self.config.monitored_dates:
+                msg = (
+                    "📅 <b>Monitored Dates:</b> All available dates on BookMyShow (Auto-tracked)\n\n"
+                    "<b>To customize monitored dates:</b>\n"
+                    "• <code>/dates today</code> — Monitor only today's shows\n"
+                    "• <code>/dates 2026-09-25</code> — Watch a specific date\n"
+                    "• <code>/dates 2026-09-25, 2026-09-26</code> — Watch multiple dates\n"
+                    "• <code>/dates all</code> — Reset back to auto-track all open dates"
+                )
+            else:
+                dates_list = "\n".join([f"• <code>{d}</code>" for d in self.config.monitored_dates])
+                msg = (
+                    f"📅 <b>Monitored Dates:</b>\n{dates_list}\n\n"
+                    "• <code>/dates all</code> — Reset back to auto-track all open dates\n"
+                    "• <code>/dates today</code> — Monitor only today's shows"
+                )
+            await update.message.reply_html(msg)
+            return
+
+        arg = " ".join(context.args).strip().lower()
+        if arg in ["all", "auto", "reset", "clear"]:
+            self.config.monitored_dates = []
+            self.config.save()
+            await update.message.reply_html("✅ <b>Dates reset:</b> Now auto-tracking all open dates on BookMyShow.")
+            return
+
+        if arg == "today":
+            today_str = datetime.now().strftime("%Y-%m-%d")
+            self.config.monitored_dates = [today_str]
+            self.config.save()
+            await update.message.reply_html(f"✅ Now monitoring only <b>Today ({today_str})</b>.")
+            return
+
+        raw_dates = [d.strip() for d in arg.replace(",", " ").split() if d.strip()]
+        valid_dates = []
+        for d in raw_dates:
+            parts = d.split("-")
+            if len(parts) == 3 and all(p.isdigit() for p in parts):
+                valid_dates.append(d)
+        if not valid_dates:
+            await update.message.reply_html(
+                "❌ Please specify valid dates in <code>YYYY-MM-DD</code> format (e.g. <code>/dates 2026-09-25</code>)."
+            )
+            return
+
+        self.config.monitored_dates = sorted(list(set(valid_dates)))
+        self.config.save()
+        formatted_list = "\n".join([f"• <code>{d}</code>" for d in self.config.monitored_dates])
+        await update.message.reply_html(
+            f"✅ <b>Monitored Dates Updated:</b>\n{formatted_list}"
+        )
+
     async def cmd_movie(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         """Set new movie title or URL."""
         if not await self.check_access(update):
@@ -330,14 +394,6 @@ class MonitorTelegramBot:
         await update.message.reply_html(
             f"✅ Monitored movie updated to: <b>{self.config.movie_title}</b>"
         )
-
-    async def cmd_dates(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
-        """List currently monitored dates."""
-        if not await self.check_access(update):
-            return
-
-        dates = "\n".join([f"• {d}" for d in self.config.monitored_dates]) or "No dates currently monitored."
-        await update.message.reply_html(f"📅 <b>Monitored Dates:</b>\n\n{dates}")
 
     async def cmd_add_date(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         """Add a date to monitor."""

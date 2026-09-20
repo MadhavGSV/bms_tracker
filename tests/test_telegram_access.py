@@ -401,6 +401,39 @@ async def test_cmd_update(tmp_path, monkeypatch):
     assert "already up to date" in mock_status_msg.edit_text.call_args[0][0]
 
 
+@pytest.mark.asyncio
+async def test_cmd_dates(tmp_path):
+    cfg = Config()
+    cfg.save = MagicMock()
+    cfg.admin_chat_id = "111"
+    cfg.monitored_dates = []
+
+    mock_monitor = MagicMock()
+    handler = MonitorTelegramBot(cfg, mock_monitor)
+
+    update = MagicMock()
+    update.effective_user.id = 111
+    update.message.reply_html = AsyncMock()
+    context = MagicMock()
+
+    # 1. View default (empty) dates
+    context.args = []
+    await handler.cmd_dates(update, context)
+    assert "Auto-tracked" in update.message.reply_html.call_args[0][0]
+
+    # 2. Set specific date
+    context.args = ["2026-09-28"]
+    await handler.cmd_dates(update, context)
+    assert cfg.monitored_dates == ["2026-09-28"]
+    assert "2026-09-28" in update.message.reply_html.call_args[0][0]
+
+    # 3. Reset to all
+    context.args = ["all"]
+    await handler.cmd_dates(update, context)
+    assert cfg.monitored_dates == []
+    assert "auto-tracking all open dates" in update.message.reply_html.call_args[0][0]
+
+
 
 
 
