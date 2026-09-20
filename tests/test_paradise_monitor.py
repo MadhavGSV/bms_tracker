@@ -112,3 +112,22 @@ def test_booking_open_detection_and_links():
     booking_changes = [c for c in changes if c.change_type == ChangeType.BOOKING_OPEN]
     assert len(booking_changes) == 1
     assert "Tickets are now ON SALE" in booking_changes[0].details
+
+
+def test_random_interval_between_three_and_seven_minutes():
+    """Verifies that the random interval is bounded between 180s (3m) and 420s (7m)."""
+    from paradise_monitor import DEFAULT_MIN_INTERVAL_SECONDS, DEFAULT_MAX_INTERVAL_SECONDS, ParadiseMonitor
+    import random
+
+    assert DEFAULT_MIN_INTERVAL_SECONDS == 180
+    assert DEFAULT_MAX_INTERVAL_SECONDS == 420
+
+    pm = ParadiseMonitor()
+    assert pm.min_interval == 180
+    assert pm.max_interval == 420
+
+    # Test 50 iterations of random sleep values
+    for _ in range(50):
+        sleep_val = random.randint(pm.min_interval, pm.max_interval)
+        assert 180 <= sleep_val <= 420
+

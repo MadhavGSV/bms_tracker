@@ -10,6 +10,7 @@ Targets:
 from __future__ import annotations
 import asyncio
 import os
+import random
 import sys
 import logging
 from datetime import datetime
@@ -20,6 +21,10 @@ from dotenv import load_dotenv
 
 # Load environment variables
 load_dotenv()
+
+# Random interval boundaries (3 to 7 minutes)
+DEFAULT_MIN_INTERVAL_SECONDS = 180  # 3 minutes
+DEFAULT_MAX_INTERVAL_SECONDS = 420  # 7 minutes
 
 from bms_client import BookMyShowClient
 from config import Config
@@ -59,11 +64,13 @@ class ParadiseMonitor:
         self,
         bot_token: Optional[str] = None,
         chat_id: Optional[str] = None,
-        check_interval: int = 60
+        min_interval: int = DEFAULT_MIN_INTERVAL_SECONDS,
+        max_interval: int = DEFAULT_MAX_INTERVAL_SECONDS
     ):
         self.bot_token = bot_token or os.getenv("TELEGRAM_BOT_TOKEN")
         self.chat_id = chat_id or os.getenv("TELEGRAM_CHAT_ID") or os.getenv("TELEGRAM_ADMIN_CHAT_ID")
-        self.check_interval = check_interval
+        self.min_interval = min_interval
+        self.max_interval = max_interval
 
         # Build clean config
         self.config = Config(
@@ -75,7 +82,7 @@ class ParadiseMonitor:
             favourite_theatres=list(TARGET_THEATRES),
             format_filters=[],  # ALL SHOWS
             auto_track_new_dates=False,
-            check_interval_seconds=self.check_interval,
+            check_interval_seconds=self.min_interval,
             telegram_bot_token=self.bot_token,
             telegram_chat_id=self.chat_id,
             headless=True
@@ -98,11 +105,13 @@ class ParadiseMonitor:
 
     async def send_startup_confirmation(self):
         """Sends a startup message to Telegram confirming credentials and targets."""
+        min_mins = self.min_interval // 60
+        max_mins = self.max_interval // 60
         msg = (
             "🎬 <b>The Paradise Monitor is Live!</b>\n\n"
             f"📍 <b>City:</b> Hyderabad ({TARGET_CITY_CODE})\n"
             f"📅 <b>Target Dates:</b> 23 & 24 September 2026\n"
-            f"⏱️ <b>Check Interval:</b> Every {self.check_interval}s\n"
+            f"⏱️ <b>Check Interval:</b> Random {min_mins}–{max_mins} mins (human-like pacing)\n"
             "🍿 <b>Shows:</b> ALL shows & screen formats\n\n"
             "🏛️ <b>Monitored Theatres (5):</b>\n"
             "• PVR Atrium (Gachibowli)\n"
@@ -227,7 +236,10 @@ class ParadiseMonitor:
                 await self.check_cycle()
                 if run_once:
                     break
-                await asyncio.sleep(self.check_interval)
+                sleep_seconds = random.randint(self.min_interval, self.max_interval)
+                sleep_mins = round(sleep_seconds / 60, 1)
+                logger.info(f"Human pacing: sleeping for {sleep_seconds}s (~{sleep_mins} mins) before next check...")
+                await asyncio.sleep(sleep_seconds)
         finally:
             await self.bms_client.close()
             logger.info("Paradise Monitor shut down cleanly.")
@@ -237,12 +249,14 @@ async def main():
     import argparse
     parser = argparse.ArgumentParser(description="Paradise Movie Monitor for Hyderabad")
     parser.add_argument("--once", action="store_true", help="Run a single check cycle and exit")
-    parser.add_argument("--interval", type=int, default=60, help="Check interval in seconds (default: 60)")
+    parser.add_argument("--min-interval", type=int, default=DEFAULT_MIN_INTERVAL_SECONDS, help="Minimum check interval in seconds (default: 180 = 3 mins)")
+    parser.add_argument("--max-interval", type=int, default=DEFAULT_MAX_INTERVAL_SECONDS, help="Maximum check interval in seconds (default: 420 = 7 mins)")
     args = parser.parse_args()
 
-    monitor = ParadiseMonitor(check_interval=args.interval)
+    monitor = ParadiseMonitor(min_interval=args.min_interval, max_interval=args.max_interval)
     await monitor.run(run_once=args.once)
 
 
 if __name__ == "__main__":
     asyncio.run(main())
+
