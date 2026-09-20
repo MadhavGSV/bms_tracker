@@ -86,5 +86,32 @@ def test_api_cities_and_city_update(client):
     assert data["config"]["city_code"] == "BANG"
     assert any("Urvashi" in t or "Vega City" in t for t in data["config"]["favourite_theatres"])
 
+    # 3. Test city-specific theatres and formats
+    res_theatres = client.get("/api/theatres/formats?city=bengaluru")
+    assert res_theatres.status_code == 200
+    t_data = res_theatres.json()
+    assert t_data["city"] == "bengaluru"
+    assert any("Urvashi" in t for t in t_data["theatres"].keys())
+    assert "4K Dual RGB Laser" in t_data["formats"] or "IMAX" in t_data["formats"]
+
+    # 4. Test Mumbai theatres and formats
+    res_mumbai = client.get("/api/theatres/formats?city=mumbai")
+    assert res_mumbai.status_code == 200
+    m_data = res_mumbai.json()
+    assert m_data["city"] == "mumbai"
+    assert any("Palladium" in t for t in m_data["theatres"].keys())
+    assert "ScreenX" in m_data["formats"] or "ICE Immersive" in m_data["formats"]
 
 
+def test_api_movies_by_city(client):
+    res_hyd = client.get("/api/movies?city=hyderabad")
+    assert res_hyd.status_code == 200
+    movies_hyd = res_hyd.json()
+    assert isinstance(movies_hyd, list)
+
+    res_bang = client.get("/api/movies?city=bengaluru")
+    assert res_bang.status_code == 200
+    movies_bang = res_bang.json()
+    assert isinstance(movies_bang, list)
+    if movies_bang:
+        assert any("/movies/bengaluru/" in m.get("url", "") for m in movies_bang)

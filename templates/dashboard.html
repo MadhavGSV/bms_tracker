@@ -1004,22 +1004,8 @@ python main.py
       // Favourite theatres
       renderFavTheatres(cfg.favourite_theatres || []);
 
-      // Format chips
-      const selectedFormats = cfg.format_filters || [];
-      document.querySelectorAll('#formatChips .chip').forEach(chip => {
-        const txt = chip.textContent.trim();
-        if (selectedFormats.some(f => 
-          f.toLowerCase() === txt.toLowerCase() || 
-          (txt === 'PCX Screen' && f.toLowerCase() === 'pcx') ||
-          (txt === 'EPIQ Screen' && f.toLowerCase() === 'epiq') ||
-          (txt === 'P[XL] Laser' && (f.toLowerCase() === 'p[xl]' || f.toLowerCase() === 'pxl')) ||
-          (txt === 'ICE Immersive' && f.toLowerCase() === 'ice')
-        )) {
-          chip.classList.add('selected');
-        } else {
-          chip.classList.remove('selected');
-        }
-      });
+      // Format chips (adapted per active city)
+      renderFormatChips(cfg.city || 'hyderabad', cfg.format_filters || []);
 
       // City Selector & Quick Add Flagships
       const citySelect = document.getElementById('selectCity');
@@ -1083,6 +1069,66 @@ python main.py
       ]
     };
 
+    const CITY_FORMATS = {
+      'hyderabad': [
+        'Dolby Cinema 2D', 'Dolby Atmos', 'PCX Screen', 'EPIQ Screen', 'IMAX',
+        '4DX', 'P[XL] Laser', 'Barco Laser', 'LED Screen', 'Insignia Laser',
+        'Macro XE', 'RealD 3D', '2D', '3D'
+      ],
+      'bengaluru': [
+        '4K Dual RGB Laser', 'Giant Screen (Curved)', 'Dolby Atmos', 'IMAX',
+        '4DX', 'P[XL] Laser', 'Gold Class', 'Insignia', 'VIP Screen',
+        'RealD 3D', '2D', '3D'
+      ],
+      'mumbai': [
+        'IMAX', '4DX', 'ScreenX', 'ICE Immersive', 'MX4D', 'Luxe Screen',
+        'Insignia', 'VIP', 'Dolby Atmos', 'Laser 4K', 'RealD 3D', '2D', '3D'
+      ],
+      'national-capital-region-ncr': [
+        'P[XL] Laser', 'Platinum Lounge', 'IMAX', '4DX', 'Director\'s Cut',
+        'Macro XE', 'Heritage Single Screen', 'Dolby Atmos', 'RealD 3D', '2D', '3D'
+      ],
+      'chennai': [
+        'RDX 4K Laser', 'Sathyam Giant Screen', 'Blind / Spot Screens', 'V-Concealed Sound',
+        'RGB 4K Laser', 'IMAX', 'P[XL] Laser', 'Dolby Atmos', 'RealD 3D', '2D', '3D'
+      ],
+      'pune': [
+        'IMAX', '4DX', 'VIP Lounge', 'P[XL] Laser', 'Insignia', 'Macro XE',
+        'Dolby Atmos', 'RealD 3D', '2D', '3D'
+      ],
+      'kochi': [
+        'IMAX', '4DX', 'VIP', '4K Laser Projection', 'P[XL] Laser', 'Dolby Atmos',
+        'RealD 3D', '2D', '3D'
+      ]
+    };
+
+    function renderFormatChips(city, selectedFormats = null) {
+      const container = document.getElementById('formatChips');
+      if (!container) return;
+      const activeSelected = selectedFormats || (currentConfig.format_filters || []);
+
+      const cKey = (city || currentConfig.city || 'hyderabad').toLowerCase();
+      const formats = CITY_FORMATS[cKey] || CITY_FORMATS['hyderabad'];
+
+      const allDisplayFormats = [...formats];
+      activeSelected.forEach(sf => {
+        if (!allDisplayFormats.some(f => f.toLowerCase() === sf.toLowerCase())) {
+          allDisplayFormats.push(sf);
+        }
+      });
+
+      container.innerHTML = allDisplayFormats.map(fmt => {
+        const isSel = activeSelected.some(f => 
+          f.toLowerCase() === fmt.toLowerCase() ||
+          (fmt === 'PCX Screen' && f.toLowerCase() === 'pcx') ||
+          (fmt === 'EPIQ Screen' && f.toLowerCase() === 'epiq') ||
+          (fmt === 'P[XL] Laser' && (f.toLowerCase() === 'p[xl]' || f.toLowerCase() === 'pxl')) ||
+          (fmt === 'ICE Immersive' && f.toLowerCase() === 'ice')
+        );
+        return `<span class="chip ${isSel ? 'selected' : ''}" onclick="toggleFormatChip(this, '${fmt.replace(/'/g, "\\'")}')">${fmt}</span>`;
+      }).join('');
+    }
+
     function renderQuickAddChips(city) {
       const titleEl = document.getElementById('quickAddTitle');
       const chipsEl = document.getElementById('quickAddChips');
@@ -1111,9 +1157,10 @@ python main.py
           const data = await res.json();
           currentConfig = data.config;
           syncConfigUI(currentConfig);
-          showToast(`✅ Switched to ${city.toUpperCase()}! Flagship cinemas & formats updated.`);
-          refreshMoviesList();
-          fetchTheatreCatalog();
+          await fetchTheatreCatalog(city);
+          renderFormatChips(city, currentConfig.format_filters);
+          await fetchMovies(city);
+          showToast(`✅ Switched to ${city.toUpperCase()}! Cinemas, formats & movies updated.`);
         }
       } catch (e) {
         showToast(`❌ Failed to switch city: ${e.message}`);
@@ -1234,13 +1281,17 @@ python main.py
       saveAlertConfig();
     }
 
-    async function fetchTheatreCatalog() {
+    async function fetchTheatreCatalog(city = null) {
       try {
-        const res = await fetch('/api/theatres/formats');
+        const targetCity = (city || currentConfig.city || 'hyderabad').toLowerCase();
+        const res = await fetch(`/api/theatres/formats?city=${encodeURIComponent(targetCity)}`);
         const data = await res.json();
         
-        // Extract and sort all unique Hyderabad cinema names
-        allTheatresCatalog = Object.keys(data).sort((a, b) => a.localeCompare(b));
+        const theatresMap = data.theatres || data;
+        const cityName = data.city_name || (targetCity === 'national-capital-region-ncr' ? 'Delhi-NCR' : targetCity.charAt(0).toUpperCase() + targetCity.slice(1));
+        
+        // Extract and sort all unique cinema names for this city
+        allTheatresCatalog = Object.keys(theatresMap).sort((a, b) => a.localeCompare(b));
         
         // 1. Populate native HTML datalist for instant autocomplete
         const datalist = document.getElementById('theatreDatalist');
@@ -1251,25 +1302,37 @@ python main.py
         // 2. Populate categorised dropdown selector
         const select = document.getElementById('theatreSelect');
         if (select) {
-          select.innerHTML = '<option value="">🏛️ -- Select from 45+ Hyderabad Cinemas --</option>';
+          select.innerHTML = `<option value="">🏛️ -- Select from ${allTheatresCatalog.length}+ ${cityName} Cinemas --</option>`;
           
           const groups = {
-            '⭐ Flagship & Premium': [],
+            [`⭐ Flagship & Premium (${cityName})`]: [],
             '🎬 PVR & INOX Cinemas': [],
             '🍿 Cinepolis Cinemas': [],
-            '🏛️ Other Hyderabad Cinemas': []
+            [`🏛️ Other ${cityName} Cinemas`]: []
           };
+          
+          const flagshipKeywords = {
+            'hyderabad': ['amb', 'prasads', 'aaa', 'nexus mall'],
+            'bengaluru': ['urvashi', 'vega city', 'orion mall', 'forum mall', 'phoenix marketcity', 'garuda'],
+            'mumbai': ['palladium', 'jio world', 'inorbit mall', 'viviana', 'dynamix'],
+            'national-capital-region-ncr': ['priya', 'select citywalk', 'logix', 'director', 'plaza'],
+            'chennai': ['sathyam', 'palazzo', 'escape', 'galada', 'vettri', 'rohini'],
+            'pune': ['seasons mall', 'phoenix marketcity', 'bund garden'],
+            'kochi': ['lulu mall', 'centre square', 'shenoys']
+          };
+          const cityKw = flagshipKeywords[targetCity] || [];
           
           allTheatresCatalog.forEach(t => {
             const low = t.toLowerCase();
-            if (low.includes('amb') || low.includes('prasads') || low.includes('aaa')) {
-              groups['⭐ Flagship & Premium'].push(t);
+            const isFlagship = cityKw.some(k => low.includes(k));
+            if (isFlagship) {
+              groups[`⭐ Flagship & Premium (${cityName})`].push(t);
             } else if (low.includes('pvr') || low.includes('inox')) {
               groups['🎬 PVR & INOX Cinemas'].push(t);
             } else if (low.includes('cinepolis')) {
               groups['🍿 Cinepolis Cinemas'].push(t);
             } else {
-              groups['🏛️ Other Hyderabad Cinemas'].push(t);
+              groups[`🏛️ Other ${cityName} Cinemas`].push(t);
             }
           });
           
@@ -1293,14 +1356,54 @@ python main.py
     }
 
     const THEATRE_SEARCH_ALIASES = {
+      // Hyderabad
       'allu': 'AAA Cinemas: Ameerpet',
       'allu cinemas': 'AAA Cinemas: Ameerpet',
-      'allu arjun': 'AAA Cinemas: Ameerpet',
       'aaa': 'AAA Cinemas: Ameerpet',
       'mahesh': 'AMB Cinemas: Gachibowli',
       'mahesh babu': 'AMB Cinemas: Gachibowli',
+      'amb': 'AMB Cinemas: Gachibowli',
       'pcx': 'Prasads Multiplex: Hyderabad',
-      'big screen': 'Prasads Multiplex: Hyderabad'
+      'big screen': 'Prasads Multiplex: Hyderabad',
+      'prasads': 'Prasads Multiplex: Hyderabad',
+
+      // Bengaluru
+      'urvashi': 'Urvashi Cinema: Lalbagh Road',
+      'vega': 'PVR: Vega City, Bannerghatta Road',
+      'orion': 'PVR: Orion Mall, Rajajinagar',
+      'forum': 'PVR: Forum Mall, Koramangala',
+      'phoenix': 'PVR: Phoenix Marketcity, Whitefield',
+      'garuda': 'INOX: Garuda Mall, Magrath Road',
+
+      // Mumbai
+      'palladium': 'PVR: Phoenix Palladium, Lower Parel',
+      'maison': 'Maison PVR: Jio World Drive, BKC',
+      'jio world': 'Jio World Plaza: Maison INOX, BKC',
+      'inorbit malad': 'PVR: INOX Megaplex, Inorbit Mall Malad',
+      'viviana': 'Cinepolis: Viviana Mall, Thane',
+      'dynamix': 'PVR: Dynamix Mall, Juhu',
+
+      // Delhi-NCR
+      'priya': 'PVR: Priya, Vasant Vihar',
+      'directors cut': 'PVR: Director\'s Cut, Ambience Mall Vasant Kunj',
+      'citywalk': 'PVR: Select Citywalk, Saket',
+      'logix': 'PVR: Logix City Center, Noida',
+      'plaza': 'PVR: Plaza, Connaught Place',
+
+      // Chennai
+      'sathyam': 'SPI: Sathyam Cinemas, Royapettah',
+      'escape': 'SPI: Escape Cinemas, Express Avenue Mall',
+      'palazzo': 'SPI: Palazzo Cinemas, Nexus Vijaya Mall',
+      'galada': 'PVR: Grand Galada, Pallavaram',
+      'vettri': 'Vettri Theatres: Chromepet',
+      'rohini': 'Rohini Silver Screens: Koyambedu',
+
+      // Pune & Kochi
+      'seasons': 'Cinepolis: Seasons Mall, Magarpatta',
+      'bund garden': 'INOX: Bund Garden Road',
+      'lulu': 'PVR: Lulu Mall, Edapally',
+      'shenoys': 'Shenoys Theatre: MG Road',
+      'centre square': 'Cinepolis: Centre Square Mall'
     };
 
     function onTheatreInput(query) {
@@ -1396,9 +1499,10 @@ python main.py
     }
 
     // Movies tab
-    async function fetchMovies() {
+    async function fetchMovies(city = null) {
       try {
-        const res = await fetch('/api/movies');
+        const targetCity = (city || currentConfig.city || 'hyderabad').toLowerCase();
+        const res = await fetch(`/api/movies?city=${encodeURIComponent(targetCity)}`);
         allMovies = await res.json();
         renderMovies(allMovies);
       } catch (e) {
@@ -1460,9 +1564,10 @@ python main.py
     }
 
     async function refreshMoviesList() {
-      showToast('Scanning BookMyShow for fresh movies...');
-      await fetchMovies();
-      showToast('✅ Movies list refreshed');
+      const cName = (currentConfig.city || 'Hyderabad').toUpperCase();
+      showToast(`Scanning BookMyShow for fresh movies in ${cName}...`);
+      await fetchMovies(currentConfig.city);
+      showToast(`✅ Movies list refreshed for ${cName}`);
     }
 
     // Shows Explorer tab

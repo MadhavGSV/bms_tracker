@@ -76,18 +76,47 @@ def create_app(monitor=None) -> FastAPI:
         }
 
     @app.get("/api/movies")
-    async def get_movies():
+    async def get_movies(city: Optional[str] = None):
+        import re
+        from config import SUPPORTED_CITIES
+        m = app.state.monitor
+        target_city = (city or m.config.city or "hyderabad").strip().lower()
+        slug = SUPPORTED_CITIES.get(target_city, {}).get("slug", target_city)
+
+        # 1. Check city-specific cache
+        city_movies_path = Path(f"available_movies_{slug}.json")
+        if city_movies_path.exists():
+            try:
+                with open(city_movies_path, "r", encoding="utf-8") as f:
+                    return json.load(f)
+            except Exception as e:
+                logger.warning(f"Failed to read {city_movies_path}: {e}")
+
+        # 2. Check base available_movies.json and adapt URLs for selected city
         movies_path = Path("available_movies.json")
         if movies_path.exists():
             try:
                 with open(movies_path, "r", encoding="utf-8") as f:
-                    return json.load(f)
+                    base_movies = json.load(f)
+                if slug == "hyderabad":
+                    return base_movies
+                adapted = []
+                for mv in base_movies:
+                    u = mv.get("url", "")
+                    adapted_url = re.sub(r"/movies/[^/]+/", f"/movies/{slug}/", u) if u else ""
+                    adapted.append({
+                        "title": mv["title"],
+                        "slug": mv["slug"],
+                        "event_id": mv["event_id"],
+                        "url": adapted_url,
+                        "info": mv.get("info", "")
+                    })
+                return adapted
             except Exception as e:
                 logger.warning(f"Failed to read available_movies.json: {e}")
 
         # Fallback to live fetch
         try:
-            m = app.state.monitor
             movies = await m.bms_client.fetch_available_movies()
             return movies
         except Exception as e:
@@ -121,10 +150,22 @@ def create_app(monitor=None) -> FastAPI:
         }
 
     @app.get("/api/theatres/formats")
-    async def get_theatre_formats():
+    async def get_theatre_formats(city: Optional[str] = None):
         from theatre_profiler import theatre_profiler
+        from config import SUPPORTED_CITIES
         theatre_profiler.load()
-        return theatre_profiler.to_dict()
+        m = app.state.monitor
+        target_city = (city or m.config.city or "hyderabad").strip().lower()
+        slug = SUPPORTED_CITIES.get(target_city, {}).get("slug", target_city)
+        city_name = SUPPORTED_CITIES.get(slug, {}).get("name", slug.title())
+        theatres = theatre_profiler.get_theatres_for_city(slug)
+        formats = theatre_profiler.get_formats_for_city(slug)
+        return {
+            "city": slug,
+            "city_name": city_name,
+            "theatres": theatres,
+            "formats": formats
+        }
 
     @app.post("/api/config")
     async def update_config(req: ConfigUpdateRequest):

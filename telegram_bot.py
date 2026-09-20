@@ -687,14 +687,15 @@ class MonitorTelegramBot:
         if not await self.check_access(update):
             return
 
-        await update.message.reply_text("🔍 Fetching active movies on BookMyShow...")
+        city_title = self.config.city.title()
+        await update.message.reply_text(f"🔍 Fetching active movies on BookMyShow {city_title}...")
         try:
             movies = await self.monitor.bms_client.fetch_available_movies()
             if not movies:
-                await update.message.reply_text("No movies currently found on BookMyShow Hyderabad.")
+                await update.message.reply_text(f"No movies currently found on BookMyShow {city_title}.")
                 return
 
-            lines = ["🎬 <b>Movies on BookMyShow Hyderabad:</b>\n"]
+            lines = [f"🎬 <b>Movies on BookMyShow {city_title}:</b>\n"]
             for i, m in enumerate(movies[:15], 1):
                 lines.append(f"{i}. <b>{m['title']}</b> <i>({m.get('info', '')})</i>")
             lines.append("\nTo monitor one, use:\n<code>/movie &lt;Title&gt;</code>")
@@ -801,9 +802,10 @@ class MonitorTelegramBot:
             await update.message.reply_html(msg)
             return
 
-        # Default: summary of top cinemas
-        lines = ["🎦 <b>Flagship Cinemas & Screen Formats (Hyderabad):</b>\n"]
-        for t, fmts in list(theatre_profiler.theatres.items())[:8]:
+        city_title = self.config.city.title()
+        lines = [f"🎦 <b>Flagship Cinemas & Screen Formats ({city_title}):</b>\n"]
+        city_theatres = theatre_profiler.get_theatres_for_city(self.config.city)
+        for t, fmts in list(city_theatres.items())[:8]:
             fmt_str = ", ".join(fmts[:3]) if fmts else "Standard 2D"
             lines.append(f"• <b>{t}</b>\n  <i>{fmt_str}</i>\n")
         lines.append("Use <code>/theatre_formats &lt;name&gt;</code> to check any specific cinema.")
