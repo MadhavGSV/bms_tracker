@@ -3,7 +3,9 @@ from unittest.mock import AsyncMock, MagicMock
 from config import Config
 from telegram_bot import MonitorTelegramBot
 
-def test_config_access_fields(tmp_path):
+def test_config_access_fields(tmp_path, monkeypatch):
+    monkeypatch.delenv("TELEGRAM_ADMIN_CHAT_ID", raising=False)
+    monkeypatch.delenv("TELEGRAM_CHAT_ID", raising=False)
     cfg_file = tmp_path / "test_cfg.json"
     cfg = Config()
     cfg.admin_chat_id = "12345"
@@ -52,6 +54,7 @@ async def test_bot_admin_and_access_control(tmp_path):
 async def test_invite_and_join_flow(tmp_path):
     cfg_file = tmp_path / "test_invite_cfg.json"
     cfg = Config()
+    cfg.save = MagicMock()
     cfg.admin_chat_id = "111"
     cfg.allowed_chat_ids = ["111"]
 
@@ -83,6 +86,7 @@ async def test_invite_and_join_flow(tmp_path):
 async def test_admin_bootstrap_on_first_start(tmp_path):
     cfg_file = tmp_path / "test_boot_cfg.json"
     cfg = Config()
+    cfg.save = MagicMock()
     cfg.admin_chat_id = None
     cfg.allowed_chat_ids = []
 
@@ -103,6 +107,7 @@ async def test_admin_bootstrap_on_first_start(tmp_path):
 async def test_approval_callback(tmp_path):
     cfg_file = tmp_path / "test_appr_cfg.json"
     cfg = Config()
+    cfg.save = MagicMock()
     cfg.admin_chat_id = "111"
     cfg.allowed_chat_ids = ["111"]
     cfg.pending_requests = {"888": "@guest"}
@@ -128,6 +133,7 @@ async def test_approval_callback(tmp_path):
 async def test_cmd_alerts_display(tmp_path):
     cfg_file = tmp_path / "test_alerts_cfg.json"
     cfg = Config()
+    cfg.save = MagicMock()
     cfg.admin_chat_id = "111"
     cfg.allowed_chat_ids = ["111"]
 
@@ -154,6 +160,7 @@ async def test_cmd_alerts_display(tmp_path):
 async def test_cmd_interval_view_and_update(tmp_path):
     cfg_file = tmp_path / "test_interval_cfg.json"
     cfg = Config()
+    cfg.save = MagicMock()
     cfg.admin_chat_id = "111"
     cfg.allowed_chat_ids = ["111"]
     cfg.check_interval_seconds = 300
