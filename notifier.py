@@ -63,17 +63,17 @@ class Notifier:
 
         return "\n".join(lines)
 
-    async def send_change(self, change: Change):
+    async def send_change(self, change: Change) -> bool:
         """Sends a change notification."""
         text = self.format_change_message(change)
-        await self.send_raw(text)
+        return await self.send_raw(text)
 
-    async def send_alert(self, title: str, message: str):
+    async def send_alert(self, title: str, message: str) -> bool:
         """Sends an operational warning or status alert."""
         formatted = f"⚠️ <b>{title}</b>\n\n{message}"
-        await self.send_raw(formatted)
+        return await self.send_raw(formatted)
 
-    async def send_raw(self, message_html: str):
+    async def send_raw(self, message_html: str) -> bool:
         """Sends HTML message to Telegram (broadcasting to admin and approved users), falling back to console."""
         recipients = set()
         if self.chat_id:
@@ -97,7 +97,7 @@ class Notifier:
                     logger.error(f"Failed to send Telegram message to {target_id}: {e}")
             if delivered:
                 logger.info(f"Broadcasted Telegram notification to {len(recipients)} recipient(s).")
-                return
+                return True
 
         # Fallback / Console logger
         print("\n" + "="*50)
@@ -119,3 +119,4 @@ class Notifier:
             safe_text = clean_text.encode("ascii", errors="replace").decode("ascii")
             print(safe_text)
         print("="*50 + "\n")
+        return False

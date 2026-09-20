@@ -736,6 +736,7 @@
             <div class="setting-title">🎦 Screen Format Filters</div>
             <div class="setting-desc">Select formats to monitor (leave unselected to allow ALL formats):</div>
             <div id="formatChips" class="chips-group">
+              <span class="chip" onclick="toggleFormatChip(this, 'Dolby Cinema 2D')">Dolby Cinema 2D</span>
               <span class="chip" onclick="toggleFormatChip(this, 'Dolby Atmos')">Dolby Atmos</span>
               <span class="chip" onclick="toggleFormatChip(this, 'PCX')">PCX Screen</span>
               <span class="chip" onclick="toggleFormatChip(this, 'IMAX')">IMAX</span>
@@ -758,26 +759,40 @@
           </div>
 
           <div class="input-row">
-            <input type="text" id="theatreInput" class="input-field" placeholder="Add cinema (e.g. Cinepolis, Prasads)...">
+            <input type="text" id="theatreInput" class="input-field" list="theatreDatalist" oninput="onTheatreInput(this.value)" placeholder="Type cinema name (shows recommendations)...">
+            <datalist id="theatreDatalist"></datalist>
             <button class="btn btn-primary btn-sm" onclick="addCustomTheatre()">+ Add</button>
           </div>
 
+          <!-- Live Search Recommendations -->
+          <div id="theatreRecommendations" style="display: none; margin-top: 0.5rem;">
+            <div class="setting-desc" style="margin-bottom: 0.25rem;">Matching Cinemas (click to add):</div>
+            <div id="theatreRecChips" class="chips-group"></div>
+          </div>
+
+          <!-- Dropdown of all 45+ Hyderabad Cinemas -->
+          <div style="margin-top: 0.5rem;">
+            <select id="theatreSelect" class="input-field" onchange="onSelectTheatreDropdown(this)" style="width: 100%;">
+              <option value="">🏛️ -- Select from 45+ Hyderabad Cinemas --</option>
+            </select>
+          </div>
+
           <div>
-            <div class="setting-desc" style="margin-bottom: 0.5rem;">Active Favourites:</div>
+            <div class="setting-desc" style="margin-bottom: 0.5rem; margin-top: 0.5rem;">Active Favourites:</div>
             <div id="favTheatresList" class="chips-group">
               <!-- Rendered via JS -->
             </div>
           </div>
 
-          <div style="border-top: 1px solid var(--border-color); padding-top: 0.75rem;">
-            <div class="setting-desc" style="margin-bottom: 0.5rem;">Quick Add Popular Hyderabad Cinemas:</div>
+          <div style="border-top: 1px solid var(--border-color); padding-top: 0.75rem; margin-top: 0.5rem;">
+            <div class="setting-desc" style="margin-bottom: 0.5rem;">Quick Add Flagship Hyderabad Cinemas:</div>
             <div class="chips-group">
               <span class="chip" onclick="quickAddFav('AMB Cinemas')">+ AMB Cinemas</span>
               <span class="chip" onclick="quickAddFav('Prasads Multiplex')">+ Prasads</span>
               <span class="chip" onclick="quickAddFav('AAA Cinemas')">+ AAA Cinemas</span>
               <span class="chip" onclick="quickAddFav('PVR Nexus Mall')">+ PVR Nexus</span>
               <span class="chip" onclick="quickAddFav('INOX GVK One')">+ INOX GVK One</span>
-              <span class="chip" onclick="quickAddFav('Cinepolis CCPL')">+ Cinepolis</span>
+              <span class="chip" onclick="quickAddFav('Cinepolis')">+ Cinepolis</span>
             </div>
           </div>
         </div>
@@ -884,6 +899,7 @@ python main.py
   <script>
     let currentConfig = {};
     let allMovies = [];
+    let allTheatresCatalog = [];
     let currentShowsData = null;
     let selectedDate = null;
 
@@ -892,6 +908,7 @@ python main.py
       fetchStatus();
       fetchMovies();
       fetchShows();
+      fetchTheatreCatalog();
       setInterval(fetchStatus, 10000); // Poll status every 10s
     });
 
@@ -1051,6 +1068,107 @@ python main.py
     function removeFavTheatre(theatreName) {
       currentConfig.favourite_theatres = (currentConfig.favourite_theatres || []).filter(t => t !== theatreName);
       saveAlertConfig();
+    }
+
+    async function fetchTheatreCatalog() {
+      try {
+        const res = await fetch('/api/theatres/formats');
+        const data = await res.json();
+        
+        // Extract and sort all unique Hyderabad cinema names
+        allTheatresCatalog = Object.keys(data).sort((a, b) => a.localeCompare(b));
+        
+        // 1. Populate native HTML datalist for instant autocomplete
+        const datalist = document.getElementById('theatreDatalist');
+        if (datalist) {
+          datalist.innerHTML = allTheatresCatalog.map(t => `<option value="${t}">`).join('');
+        }
+        
+        // 2. Populate categorised dropdown selector
+        const select = document.getElementById('theatreSelect');
+        if (select) {
+          select.innerHTML = '<option value="">🏛️ -- Select from 45+ Hyderabad Cinemas --</option>';
+          
+          const groups = {
+            '⭐ Flagship & Premium': [],
+            '🎬 PVR & INOX Cinemas': [],
+            '🍿 Cinepolis Cinemas': [],
+            '🏛️ Other Hyderabad Cinemas': []
+          };
+          
+          allTheatresCatalog.forEach(t => {
+            const low = t.toLowerCase();
+            if (low.includes('amb') || low.includes('prasads') || low.includes('aaa')) {
+              groups['⭐ Flagship & Premium'].push(t);
+            } else if (low.includes('pvr') || low.includes('inox')) {
+              groups['🎬 PVR & INOX Cinemas'].push(t);
+            } else if (low.includes('cinepolis')) {
+              groups['🍿 Cinepolis Cinemas'].push(t);
+            } else {
+              groups['🏛️ Other Hyderabad Cinemas'].push(t);
+            }
+          });
+          
+          for (const [groupName, list] of Object.entries(groups)) {
+            if (list.length > 0) {
+              const optgroup = document.createElement('optgroup');
+              optgroup.label = groupName;
+              list.forEach(t => {
+                const opt = document.createElement('option');
+                opt.value = t;
+                opt.textContent = t;
+                optgroup.appendChild(opt);
+              });
+              select.appendChild(optgroup);
+            }
+          }
+        }
+      } catch (e) {
+        console.error("Could not fetch theatre formats catalog:", e);
+      }
+    }
+
+    function onTheatreInput(query) {
+      const recContainer = document.getElementById('theatreRecommendations');
+      const recChips = document.getElementById('theatreRecChips');
+      if (!recContainer || !recChips) return;
+      
+      const q = (query || '').trim().toLowerCase();
+      if (!q || q.length < 2) {
+        recContainer.style.display = 'none';
+        return;
+      }
+      
+      const activeFavs = (currentConfig.favourite_theatres || []).map(t => t.toLowerCase());
+      const matches = allTheatresCatalog.filter(t => 
+        t.toLowerCase().includes(q) && !activeFavs.includes(t.toLowerCase())
+      ).slice(0, 8);
+      
+      if (matches.length === 0) {
+        recContainer.style.display = 'none';
+        return;
+      }
+      
+      recChips.innerHTML = matches.map(t => 
+        `<span class="chip" onclick="quickAddFav('${t.replace(/'/g, "\\'")}'); clearTheatreInput();">+ ${t}</span>`
+      ).join('');
+      recContainer.style.display = 'block';
+    }
+
+    function clearTheatreInput() {
+      const input = document.getElementById('theatreInput');
+      if (input) input.value = '';
+      const recContainer = document.getElementById('theatreRecommendations');
+      if (recContainer) recContainer.style.display = 'none';
+    }
+
+    function onSelectTheatreDropdown(selectEl) {
+      const val = selectEl.value;
+      if (val) {
+        quickAddFav(val);
+        selectEl.value = '';
+        clearTheatreInput();
+      }
     }
 
     async function triggerCheckNow() {

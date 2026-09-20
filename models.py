@@ -49,6 +49,11 @@ class Showtime:
             if f_clean in attr:
                 return True
             # Special aliases
+            if f_clean in ("dolby cinema 2d", "dolby cinema", "dolby 2d"):
+                if ("dolby" in attr or "atmos" in attr) and ("2d" in attr or "3d" not in attr):
+                    return True
+                if "dolby cinema" in attr:
+                    return True
             if f_clean in ("dolby", "dolby atmos", "atmos") and ("atmos" in attr or "dolby" in attr):
                 return True
             if f_clean == "2d":

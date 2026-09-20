@@ -17,6 +17,7 @@ THEATRE_FORMATS_FILE = Path("theatre_formats.json")
 # Seed catalog of known Hyderabad flagship screens and audio technologies
 KNOWN_HYDERABAD_FORMATS = {
     "AMB Cinemas: Gachibowli": [
+        "Dolby Cinema 2D",
         "Barco Flagship Laser Dolby Atmos",
         "HDR by Barco",
         "Dolby Atmos",
@@ -24,22 +25,26 @@ KNOWN_HYDERABAD_FORMATS = {
     ],
     "Prasads Multiplex: Hyderabad": [
         "PCX Screen (Prasads Big Screen)",
+        "Dolby Cinema 2D",
         "Dolby Atmos",
         "4K Laser Projection",
         "PCX 3D"
     ],
     "AAA Cinemas: Ameerpet": [
+        "Dolby Cinema 2D",
         "EPIQ / LED Screen Dolby Atmos",
         "Barco 4K Laser",
         "Dolby Atmos"
     ],
     "PVR: Nexus Mall, Kukatpally": [
+        "Dolby Cinema 2D",
         "4DX 3D",
         "Dolby Atmos",
         "P[XL] Laser",
         "2D / 3D"
     ],
     "INOX GVK One, Banjara Hills: Hyderabad": [
+        "Dolby Cinema 2D",
         "Insignia Laser",
         "Dolby Atmos",
         "RealD 3D"

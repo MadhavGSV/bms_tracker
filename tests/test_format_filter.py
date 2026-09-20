@@ -57,6 +57,20 @@ def test_showtime_format_matching():
     assert s_atmos.matches_formats(["IMAX"]) is False
     assert s_pcx.matches_formats(["IMAX"]) is False
 
+    # Dolby Cinema 2D matching
+    s_dolby_2d = Showtime(
+        session_id="4",
+        show_time="07:00 PM",
+        date_code="20260920",
+        theatre_name="AMB Cinemas",
+        theatre_code="AMBH",
+        avail_status="1",
+        attributes="DOLBY CINEMA 2D"
+    )
+    assert s_dolby_2d.matches_formats(["Dolby Cinema 2D"]) is True
+    assert s_atmos.matches_formats(["Dolby Cinema 2D"]) is True
+    assert s_pcx.matches_formats(["Dolby Cinema 2D"]) is False
+
 
 def test_state_manager_format_filtering():
     sm = StateManager()
