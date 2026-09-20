@@ -3,7 +3,7 @@
 from __future__ import annotations
 import logging
 from typing import Optional
-from telegram import Bot
+from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
 
 from models import Change, ChangeType
@@ -64,16 +64,21 @@ class Notifier:
         return "\n".join(lines)
 
     async def send_change(self, change: Change) -> bool:
-        """Sends a change notification."""
+        """Sends a change notification with a 1-tap booking button."""
         text = self.format_change_message(change)
-        return await self.send_raw(text)
+        reply_markup = None
+        if change.booking_link:
+            reply_markup = InlineKeyboardMarkup([
+                [InlineKeyboardButton("🎟️ Book on BookMyShow", url=change.booking_link)]
+            ])
+        return await self.send_raw(text, reply_markup=reply_markup)
 
     async def send_alert(self, title: str, message: str) -> bool:
         """Sends an operational warning or status alert."""
         formatted = f"⚠️ <b>{title}</b>\n\n{message}"
         return await self.send_raw(formatted)
 
-    async def send_raw(self, message_html: str) -> bool:
+    async def send_raw(self, message_html: str, reply_markup: Optional[InlineKeyboardMarkup] = None) -> bool:
         """Sends HTML message to Telegram (broadcasting to admin and approved users), falling back to console."""
         recipients = set()
         if self.chat_id:
@@ -90,7 +95,8 @@ class Notifier:
                         chat_id=target_id,
                         text=message_html,
                         parse_mode=ParseMode.HTML,
-                        disable_web_page_preview=False
+                        disable_web_page_preview=False,
+                        reply_markup=reply_markup
                     )
                     delivered = True
                 except Exception as e:

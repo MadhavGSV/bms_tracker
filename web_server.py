@@ -49,6 +49,18 @@ def create_app(monitor=None) -> FastAPI:
             content = "<h1>Dashboard template not found</h1>"
         return HTMLResponse(content=content)
 
+    @app.get("/health")
+    @app.get("/api/health")
+    async def get_health():
+        m = app.state.monitor
+        return {
+            "status": "ok",
+            "healthy": True,
+            "movie": m.config.movie_title,
+            "monitoring": m.is_running,
+            "last_checked": m.state_manager.last_checked or "Never"
+        }
+
     @app.get("/api/status")
     async def get_status():
         m = app.state.monitor

@@ -67,6 +67,14 @@ class BookMyShowMonitor:
 
             # 2. If movie is found on BookMyShow and has an event ID, check showtimes
             if slug and event_id:
+                today_str = datetime.now().strftime("%Y-%m-%d")
+                valid_dates = [d for d in self.config.monitored_dates if d >= today_str]
+                if len(valid_dates) < len(self.config.monitored_dates):
+                    pruned = set(self.config.monitored_dates) - set(valid_dates)
+                    logger.info(f"Auto-pruned expired past date(s): {pruned}")
+                    self.config.monitored_dates = valid_dates
+                    self.config.save()
+
                 for date_str in self.config.monitored_dates:
                     try:
                         date_state, carousel_dates = await self.bms_client.fetch_showtimes_for_date(

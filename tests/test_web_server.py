@@ -59,3 +59,13 @@ def test_api_toggle_monitor(client):
     assert res2.status_code == 200
     assert res2.json()["is_running"] != initial_val
 
+
+def test_health_endpoint(client):
+    response = client.get("/health")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "ok"
+    assert data["healthy"] is True
+    assert data["movie"] == "Resident Evil"
+
+
