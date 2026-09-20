@@ -56,6 +56,33 @@ class Showtime:
                     return True
             if f_clean in ("dolby", "dolby atmos", "atmos") and ("atmos" in attr or "dolby" in attr):
                 return True
+            if f_clean in ("p[xl]", "pxl", "pxl laser"):
+                if "pxl" in attr or "p[xl]" in attr:
+                    return True
+            if f_clean in ("screenx", "screen-x", "screen x"):
+                if "screenx" in attr or "screen-x" in attr or "screen x" in attr:
+                    return True
+            if f_clean in ("ice", "ice immersive"):
+                if "ice" in attr:
+                    return True
+            if f_clean in ("epiq", "epiq screen"):
+                if "epiq" in attr:
+                    return True
+            if f_clean in ("macro xe", "macroxe"):
+                if "macro" in attr:
+                    return True
+            if f_clean in ("led", "led screen", "onyx"):
+                if "led" in attr or "onyx" in attr:
+                    return True
+            if f_clean in ("laser", "barco laser", "rgb laser"):
+                if "laser" in attr or "barco" in attr:
+                    return True
+            if f_clean in ("vip", "insignia", "luxe", "gold class", "vip / insignia"):
+                if any(x in attr for x in ("vip", "insignia", "luxe", "gold")):
+                    return True
+            if f_clean in ("reald 3d", "reald"):
+                if "reald" in attr:
+                    return True
             if f_clean == "2d":
                 # Matches explicit 2D or standard non-3D screening
                 if "2d" in attr or ("3d" not in attr and "4dx" not in attr and "imax" not in attr):

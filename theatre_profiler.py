@@ -128,6 +128,11 @@ class TheatreProfiler:
         for t_name, fmts in self.theatres.items():
             if name_clean in t_name.lower() or t_name.lower() in name_clean:
                 return fmts
+            # Support common aliases
+            if any(a in name_clean for a in ["allu", "aaa"]) and any(a in t_name.lower() for a in ["allu", "aaa"]):
+                return fmts
+            if any(a in name_clean for a in ["mahesh", "amb"]) and any(a in t_name.lower() for a in ["mahesh", "amb"]):
+                return fmts
         return ["Standard 2D"]
 
     def find_theatres_with_format(self, format_keyword: str) -> List[str]:

@@ -71,6 +71,45 @@ def test_showtime_format_matching():
     assert s_atmos.matches_formats(["Dolby Cinema 2D"]) is True
     assert s_pcx.matches_formats(["Dolby Cinema 2D"]) is False
 
+    # EPIQ matching
+    s_epiq = Showtime(
+        session_id="5",
+        show_time="09:00 PM",
+        date_code="20260920",
+        theatre_name="AAA Cinemas: Ameerpet",
+        theatre_code="AAAC",
+        avail_status="1",
+        attributes="EPIQ SCREEN DOLBY ATMOS"
+    )
+    assert s_epiq.matches_formats(["EPIQ"]) is True
+    assert s_epiq.matches_formats(["Dolby Atmos"]) is True
+
+    # P[XL] matching
+    s_pxl = Showtime(
+        session_id="6",
+        show_time="10:00 PM",
+        date_code="20260920",
+        theatre_name="PVR Nexus Mall",
+        theatre_code="PVRN",
+        avail_status="1",
+        attributes="P[XL] LASER ATMOS"
+    )
+    assert s_pxl.matches_formats(["P[XL]"]) is True
+    assert s_pxl.matches_formats(["pxl"]) is True
+
+    # ScreenX, ICE, LED, RealD 3D
+    s_screenx = Showtime(session_id="7", show_time="11:00 AM", date_code="20260920", theatre_name="PVR", theatre_code="P", avail_status="1", attributes="SCREENX 2D")
+    assert s_screenx.matches_formats(["ScreenX"]) is True
+
+    s_ice = Showtime(session_id="8", show_time="02:00 PM", date_code="20260920", theatre_name="PVR", theatre_code="P", avail_status="1", attributes="ICE IMMERSIVE")
+    assert s_ice.matches_formats(["ICE"]) is True
+
+    s_led = Showtime(session_id="9", show_time="05:00 PM", date_code="20260920", theatre_name="AAA Cinemas", theatre_code="AAAC", avail_status="1", attributes="LED SCREEN")
+    assert s_led.matches_formats(["LED Screen"]) is True
+
+    s_reald = Showtime(session_id="10", show_time="08:00 PM", date_code="20260920", theatre_name="INOX", theatre_code="I", avail_status="1", attributes="REALD 3D")
+    assert s_reald.matches_formats(["RealD 3D"]) is True
+
 
 def test_state_manager_format_filtering():
     sm = StateManager()

@@ -77,11 +77,21 @@ class StateManager:
             logger.error(f"Failed to save state to {self.filepath}: {e}")
 
     def is_theatre_favourite(self, theatre_name: str, favourite_theatres: List[str]) -> bool:
-        """Matches theatre name against favourite theatres list (case-insensitive substring match)."""
+        """Matches theatre name against favourite theatres list (case-insensitive substring and alias match)."""
         name_clean = theatre_name.lower()
         for fav in favourite_theatres:
             fav_clean = fav.lower()
             if fav_clean in name_clean or name_clean in fav_clean:
+                return True
+            # Aliases
+            # AAA Cinemas is famously Allu Arjun's cinema ("Allu Cinemas", "Allu Arjun Cinemas")
+            if any(a in fav_clean for a in ["allu", "allu cinemas", "aaa cinemas", "aaa"]) and any(a in name_clean for a in ["allu", "aaa"]):
+                return True
+            # AMB Cinemas is Mahesh Babu's cinema
+            if any(a in fav_clean for a in ["amb", "mahesh babu", "mahesh"]) and any(a in name_clean for a in ["amb", "mahesh"]):
+                return True
+            # Prasads PCX / Big Screen
+            if any(a in fav_clean for a in ["prasads", "pcx", "big screen"]) and any(a in name_clean for a in ["prasads", "pcx"]):
                 return True
         return False
 

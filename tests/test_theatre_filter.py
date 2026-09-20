@@ -93,3 +93,25 @@ def test_theatre_mode_all(tmp_path):
     theatre_names = [c.theatre_name for c in changes]
     assert any("Some Random Cinema" in name for name in theatre_names)
 
+
+def test_theatre_aliases_allu_and_mahesh():
+    """Verify that alias names like 'Allu Cinemas' match 'AAA Cinemas: Ameerpet'."""
+    mgr = StateManager()
+
+    # User configured favourite as "Allu Cinemas" or "Allu"
+    assert mgr.is_theatre_favourite("AAA Cinemas: Ameerpet", ["Allu Cinemas"]) is True
+    assert mgr.is_theatre_favourite("AAA Cinemas: Ameerpet", ["Allu Arjun"]) is True
+    assert mgr.is_theatre_favourite("AAA Cinemas: Ameerpet", ["AAA"]) is True
+
+    # User configured favourite as "Mahesh Babu"
+    assert mgr.is_theatre_favourite("AMB Cinemas: Gachibowli", ["Mahesh Babu"]) is True
+    assert mgr.is_theatre_favourite("AMB Cinemas: Gachibowli", ["AMB"]) is True
+
+    # User configured "Big Screen" / "PCX"
+    assert mgr.is_theatre_favourite("Prasads Multiplex: Hyderabad", ["Big Screen"]) is True
+    assert mgr.is_theatre_favourite("Prasads Multiplex: Hyderabad", ["PCX"]) is True
+
+    # Non-match
+    assert mgr.is_theatre_favourite("Random Cinema: Uppal", ["Allu Cinemas", "AMB"]) is False
+
+

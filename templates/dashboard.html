@@ -739,12 +739,30 @@
               <span class="chip" onclick="toggleFormatChip(this, 'Dolby Cinema 2D')">Dolby Cinema 2D</span>
               <span class="chip" onclick="toggleFormatChip(this, 'Dolby Atmos')">Dolby Atmos</span>
               <span class="chip" onclick="toggleFormatChip(this, 'PCX')">PCX Screen</span>
+              <span class="chip" onclick="toggleFormatChip(this, 'EPIQ')">EPIQ Screen</span>
               <span class="chip" onclick="toggleFormatChip(this, 'IMAX')">IMAX</span>
               <span class="chip" onclick="toggleFormatChip(this, '4DX')">4DX</span>
+              <span class="chip" onclick="toggleFormatChip(this, 'P[XL]')">P[XL] Laser</span>
+              <span class="chip" onclick="toggleFormatChip(this, 'ScreenX')">ScreenX</span>
+              <span class="chip" onclick="toggleFormatChip(this, 'ICE')">ICE Immersive</span>
+              <span class="chip" onclick="toggleFormatChip(this, 'Macro XE')">Macro XE</span>
               <span class="chip" onclick="toggleFormatChip(this, 'Barco Laser')">Barco Laser</span>
               <span class="chip" onclick="toggleFormatChip(this, 'LED Screen')">LED Screen</span>
+              <span class="chip" onclick="toggleFormatChip(this, 'RealD 3D')">RealD 3D</span>
               <span class="chip" onclick="toggleFormatChip(this, '2D')">2D</span>
               <span class="chip" onclick="toggleFormatChip(this, '3D')">3D</span>
+            </div>
+          </div>
+
+          <!-- Check Interval Setting -->
+          <div style="display: flex; flex-direction: column; gap: 0.5rem; margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--border-color);">
+            <div class="setting-title">⏱️ Background Check Interval</div>
+            <div class="setting-desc">Pacing for BookMyShow checks (30 min is recommended for friends & VPS preservation):</div>
+            <div id="intervalChips" class="chips-group">
+              <span class="chip" onclick="setDashboardInterval(30)">🌟 30 min (Ideal for Friends & Cloud)</span>
+              <span class="chip" onclick="setDashboardInterval(10)">10 min (Lightweight)</span>
+              <span class="chip" onclick="setDashboardInterval(5)">5 min (Balanced)</span>
+              <span class="chip" onclick="setDashboardInterval(2)">2 min (Drop Anticipation)</span>
             </div>
           </div>
         </div>
@@ -787,9 +805,9 @@
           <div style="border-top: 1px solid var(--border-color); padding-top: 0.75rem; margin-top: 0.5rem;">
             <div class="setting-desc" style="margin-bottom: 0.5rem;">Quick Add Flagship Hyderabad Cinemas:</div>
             <div class="chips-group">
+              <span class="chip" onclick="quickAddFav('AAA Cinemas: Ameerpet')">+ Allu Cinemas (AAA)</span>
               <span class="chip" onclick="quickAddFav('AMB Cinemas')">+ AMB Cinemas</span>
               <span class="chip" onclick="quickAddFav('Prasads Multiplex')">+ Prasads</span>
-              <span class="chip" onclick="quickAddFav('AAA Cinemas')">+ AAA Cinemas</span>
               <span class="chip" onclick="quickAddFav('PVR Nexus Mall')">+ PVR Nexus</span>
               <span class="chip" onclick="quickAddFav('INOX GVK One')">+ INOX GVK One</span>
               <span class="chip" onclick="quickAddFav('Cinepolis')">+ Cinepolis</span>
@@ -984,12 +1002,54 @@ python main.py
       const selectedFormats = cfg.format_filters || [];
       document.querySelectorAll('#formatChips .chip').forEach(chip => {
         const txt = chip.textContent.trim();
-        if (selectedFormats.some(f => f.toLowerCase() === txt.toLowerCase() || (txt === 'PCX Screen' && f.toLowerCase() === 'pcx'))) {
+        if (selectedFormats.some(f => 
+          f.toLowerCase() === txt.toLowerCase() || 
+          (txt === 'PCX Screen' && f.toLowerCase() === 'pcx') ||
+          (txt === 'EPIQ Screen' && f.toLowerCase() === 'epiq') ||
+          (txt === 'P[XL] Laser' && (f.toLowerCase() === 'p[xl]' || f.toLowerCase() === 'pxl')) ||
+          (txt === 'ICE Immersive' && f.toLowerCase() === 'ice')
+        )) {
           chip.classList.add('selected');
         } else {
           chip.classList.remove('selected');
         }
       });
+
+      // Interval chips
+      renderIntervalChips(cfg.check_interval_seconds);
+    }
+
+    function renderIntervalChips(intervalSec) {
+      const mins = Math.round((intervalSec || 300) / 60);
+      document.querySelectorAll('#intervalChips .chip').forEach(c => {
+        const txt = c.textContent;
+        if (txt.includes(`${mins} min`)) {
+          c.classList.add('selected');
+        } else {
+          c.classList.remove('selected');
+        }
+      });
+    }
+
+    async function setDashboardInterval(mins) {
+      showToast(`Setting check interval to ${mins} minutes...`);
+      try {
+        const res = await fetch('/api/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ check_interval_seconds: mins * 60 })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          currentConfig = data.config;
+          renderIntervalChips(currentConfig.check_interval_seconds);
+          const badgeInterval = document.getElementById('badgeInterval');
+          if (badgeInterval) badgeInterval.textContent = `⏱️ Every ${Math.round(currentConfig.check_interval_seconds / 60)} min`;
+          showToast(`✅ Check interval updated to ${mins} minutes!`);
+        }
+      } catch (e) {
+        showToast(`❌ Failed to update interval: ${e.message}`);
+      }
     }
 
     function renderFavTheatres(favs) {
@@ -1039,6 +1099,9 @@ python main.py
       document.querySelectorAll('#formatChips .chip.selected').forEach(c => {
         let val = c.textContent.trim();
         if (val === 'PCX Screen') val = 'PCX';
+        if (val === 'EPIQ Screen') val = 'EPIQ';
+        if (val === 'P[XL] Laser') val = 'P[XL]';
+        if (val === 'ICE Immersive') val = 'ICE';
         formats.push(val);
       });
       return formats;
@@ -1128,6 +1191,17 @@ python main.py
       }
     }
 
+    const THEATRE_SEARCH_ALIASES = {
+      'allu': 'AAA Cinemas: Ameerpet',
+      'allu cinemas': 'AAA Cinemas: Ameerpet',
+      'allu arjun': 'AAA Cinemas: Ameerpet',
+      'aaa': 'AAA Cinemas: Ameerpet',
+      'mahesh': 'AMB Cinemas: Gachibowli',
+      'mahesh babu': 'AMB Cinemas: Gachibowli',
+      'pcx': 'Prasads Multiplex: Hyderabad',
+      'big screen': 'Prasads Multiplex: Hyderabad'
+    };
+
     function onTheatreInput(query) {
       const recContainer = document.getElementById('theatreRecommendations');
       const recChips = document.getElementById('theatreRecChips');
@@ -1140,9 +1214,20 @@ python main.py
       }
       
       const activeFavs = (currentConfig.favourite_theatres || []).map(t => t.toLowerCase());
-      const matches = allTheatresCatalog.filter(t => 
+      let matches = allTheatresCatalog.filter(t => 
         t.toLowerCase().includes(q) && !activeFavs.includes(t.toLowerCase())
-      ).slice(0, 8);
+      );
+
+      // Check aliases (e.g. searching 'allu' -> 'AAA Cinemas: Ameerpet')
+      for (const [aliasKey, targetTheatre] of Object.entries(THEATRE_SEARCH_ALIASES)) {
+        if ((aliasKey.includes(q) || q.includes(aliasKey)) && !matches.includes(targetTheatre)) {
+          if (!activeFavs.includes(targetTheatre.toLowerCase())) {
+            matches.unshift(targetTheatre);
+          }
+        }
+      }
+
+      matches = matches.slice(0, 8);
       
       if (matches.length === 0) {
         recContainer.style.display = 'none';
