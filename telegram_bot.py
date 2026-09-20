@@ -692,6 +692,19 @@ class MonitorTelegramBot:
         try:
             movies = await self.monitor.bms_client.fetch_available_movies()
             if not movies:
+                # Check local cache as fallback
+                import json
+                for p in [Path(f"available_movies_{self.config.city}.json"), Path("available_movies.json")]:
+                    if p.exists():
+                        try:
+                            with open(p, "r", encoding="utf-8") as f:
+                                movies = json.load(f)
+                                if movies:
+                                    break
+                        except Exception:
+                            pass
+
+            if not movies:
                 await update.message.reply_text(f"No movies currently found on BookMyShow {city_title}.")
                 return
 
@@ -719,7 +732,7 @@ class MonitorTelegramBot:
                 "• <code>/alert Daayra | Prasads | PCX</code>\n"
                 "• <code>/alert Avengers Endgame | All | IMAX</code>\n\n"
                 "<b>Helpful Commands:</b>\n"
-                "• /movies — View movies on BookMyShow Hyderabad\n"
+                "• /movies — View movies on BookMyShow\n"
                 "• /theatre_formats — See formats available by cinema\n"
                 "• /my_alerts — View your current alert settings"
             )

@@ -119,27 +119,33 @@ class BookMyShowClient:
             movies = []
             seen = set()
             for l in links:
-                m = re.search(r"/movies/[^/]+/([^/]+)/(ET\d+)", l["href"])
-                if m and m.group(2) not in seen:
-                    seen.add(m.group(2))
-                    lines = [x.strip() for x in l["text"].split("\n") if x.strip()]
-                    title = lines[0] if lines else m.group(1).replace("-", " ").title()
-                    info = " | ".join(lines[1:]) if len(lines) > 1 else ""
-                    movies.append({
-                        "title": title,
-                        "slug": m.group(1),
-                        "event_id": m.group(2),
-                        "url": l["href"],
-                        "info": info
-                    })
+                m = re.search(r"/movies/(?:([^/]+)/)?([^/]+)/(ET\d+)", l["href"])
+                if m:
+                    slug = m.group(2)
+                    ev_id = m.group(3)
+                    if ev_id not in seen:
+                        seen.add(ev_id)
+                        lines = [x.strip() for x in l["text"].split("\n") if x.strip()]
+                        title = lines[0] if lines else slug.replace("-", " ").title()
+                        info = " | ".join(lines[1:]) if len(lines) > 1 else ""
+                        movies.append({
+                            "title": title,
+                            "slug": slug,
+                            "event_id": ev_id,
+                            "url": l["href"],
+                            "info": info
+                        })
 
-            # Save to available_movies.json for user convenience
-            try:
-                with open("available_movies.json", "w", encoding="utf-8") as out:
-                    json.dump(movies, out, indent=2)
-                logger.info(f"Saved {len(movies)} available movies to available_movies.json")
-            except Exception as e:
-                logger.warning(f"Could not write available_movies.json: {e}")
+            # Save to available_movies.json and city-specific cache for user convenience
+            if movies:
+                try:
+                    with open(f"available_movies_{self.city}.json", "w", encoding="utf-8") as out:
+                        json.dump(movies, out, indent=2)
+                    with open("available_movies.json", "w", encoding="utf-8") as out:
+                        json.dump(movies, out, indent=2)
+                    logger.info(f"Saved {len(movies)} available movies to available_movies.json")
+                except Exception as e:
+                    logger.warning(f"Could not write available_movies.json: {e}")
 
             return movies
         finally:
@@ -153,9 +159,9 @@ class BookMyShowClient:
         Otherwise checks the explore page.
         """
         if movie_url:
-            m = re.search(r"/movies/[^/]+/([^/]+)/(?:buytickets/)?(ET\d+)", movie_url)
+            m = re.search(r"/movies/(?:([^/]+)/)?([^/]+)/(?:buytickets/)?(ET\d+)", movie_url)
             if m:
-                return m.group(1), m.group(2), movie_url, True
+                return m.group(2), m.group(3), movie_url, True
             m2 = re.search(r"/(ET\d+)", movie_url)
             if m2:
                 slug = movie_title.lower().replace(" ", "-")
