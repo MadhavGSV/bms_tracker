@@ -19,7 +19,7 @@
   ],
   "format_filters": [],
   "auto_track_new_dates": true,
-  "check_interval_seconds": 120,
+  "check_interval_seconds": 300,
   "notify_flags": {
     "new_theatre": true,
     "new_show": true,
@@ -28,11 +28,11 @@
     "timing_change": true,
     "new_date": true
   },
-  "telegram_bot_token": null,
-  "telegram_chat_id": null,
-  "admin_chat_id": "111",
+  "telegram_bot_token": "8902294335:AAGgGaAevKA-TBM0xSL1E5toEfVFPLuGJyQ",
+  "telegram_chat_id": "8157490632",
+  "admin_chat_id": "8157490632",
   "allowed_chat_ids": [
-    "111"
+    "8157490632"
   ],
   "pending_requests": {},
   "invite_tokens": {},

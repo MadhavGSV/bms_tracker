@@ -122,6 +122,7 @@ The container runs 24/7 in the background with Playwright Firefox and the Web Da
 | `/remove_theatre <name>` | Remove a favourite theatre |
 | `/interval <minutes>` | Change check interval in minutes (e.g. `/interval 5`) |
 | `/notify` | View or toggle alert types (`new_show`, `new_theatre`, `booking_open`, etc.) |
+| `/feedback <msg>` | Send bug reports, suggestions, or feedback to admin |
 | `/start_monitor` | Resume periodic checks |
 | `/stop_monitor` | Pause periodic checks |
 

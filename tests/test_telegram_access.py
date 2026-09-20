@@ -187,4 +187,38 @@ async def test_cmd_interval_view_and_update(tmp_path):
     update.message.reply_html.assert_called_once()
     assert "2 minute(s)" in update.message.reply_html.call_args[0][0]
 
+@pytest.mark.asyncio
+async def test_cmd_feedback_forward_to_admin(tmp_path):
+    cfg_file = tmp_path / "test_fb_cfg.json"
+    cfg = Config()
+    cfg.save = MagicMock()
+    cfg.admin_chat_id = "111"
+    cfg.allowed_chat_ids = ["111", "999"]
+
+    mock_monitor = MagicMock()
+    handler = MonitorTelegramBot(cfg, mock_monitor)
+
+    update = MagicMock()
+    update.effective_user.id = 999
+    update.effective_user.full_name = "Friend"
+    update.effective_user.username = "friend_user"
+    update.message.reply_html = AsyncMock()
+    context = MagicMock()
+    context.bot.send_message = AsyncMock()
+
+    # Feedback with text
+    context.args = ["AMB", "Dolby", "Atmos", "show", "was", "missing"]
+    await handler.cmd_feedback(update, context)
+
+    update.message.reply_html.assert_called_once()
+    assert "Feedback Received!" in update.message.reply_html.call_args[0][0]
+
+    # Verify message sent to Admin
+    context.bot.send_message.assert_called_once()
+    call_kwargs = context.bot.send_message.call_args[1]
+    assert call_kwargs["chat_id"] == "111"
+    assert "AMB Dolby Atmos show was missing" in call_kwargs["text"]
+    assert "friend_user" in call_kwargs["text"]
+
+
 

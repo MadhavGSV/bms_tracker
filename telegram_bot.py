@@ -1,8 +1,10 @@
 """Interactive Telegram Bot for BookMyShow Monitor controls."""
 
 from __future__ import annotations
+import json
 import logging
 import secrets
+from datetime import datetime
 from typing import Optional, TYPE_CHECKING
 from telegram import Update, InlineKeyboardMarkup, InlineKeyboardButton
 from telegram.ext import (
@@ -80,6 +82,8 @@ class MonitorTelegramBot:
         self.app.add_handler(CommandHandler("check_now", self.cmd_check_now))
         self.app.add_handler(CommandHandler("start_monitor", self.cmd_start_monitor))
         self.app.add_handler(CommandHandler("stop_monitor", self.cmd_stop_monitor))
+        self.app.add_handler(CommandHandler("feedback", self.cmd_feedback))
+        self.app.add_handler(CommandHandler("report", self.cmd_feedback))
 
         # Admin & Access Control commands
         self.app.add_handler(CommandHandler("invite", self.cmd_invite))
@@ -222,7 +226,9 @@ class MonitorTelegramBot:
             "/theatres — View favourite theatres and mode\n"
             "/theatre_mode &lt;all|fav&gt; — Switch mode\n"
             "/add_theatre &lt;name&gt; — Add favourite cinema\n"
-            "/remove_theatre &lt;name&gt; — Remove cinema\n"
+            "/remove_theatre &lt;name&gt; — Remove cinema\n\n"
+            "<b>Feedback & Support:</b>\n"
+            "/feedback &lt;message&gt; — Report bugs or share ideas with admin\n"
             f"{admin_section}"
         )
         await update.message.reply_html(msg)
@@ -681,6 +687,69 @@ class MonitorTelegramBot:
             return
         self.monitor.is_running = False
         await update.message.reply_text("⏸️ Periodic monitoring PAUSED.")
+
+    async def cmd_feedback(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Allows users to submit feedback, report missing theatres/shows, or report bugs."""
+        user = update.effective_user
+        if not user:
+            return
+
+        if not context.args:
+            msg = (
+                "💬 <b>Send Feedback to Administrator:</b>\n\n"
+                "Let the bot administrator know about bugs, suggestions, or missing cinemas!\n\n"
+                "<b>Usage:</b>\n"
+                "<code>/feedback &lt;your message&gt;</code>\n\n"
+                "<b>Examples:</b>\n"
+                "• <code>/feedback Alert worked great for AMB! Thanks!</code>\n"
+                "• <code>/feedback Can you add Prasads 10:30 PM show?</code>\n"
+                "• <code>/feedback The PCX filter didn't trigger for Daayra</code>"
+            )
+            await update.message.reply_html(msg)
+            return
+
+        feedback_text = " ".join(context.args).strip()
+        u_str = str(user.id)
+        uname = f"@{user.username}" if user.username else user.full_name
+
+        # Save feedback persistently
+        feedback_entry = {
+            "timestamp": datetime.now().isoformat(),
+            "user_id": u_str,
+            "user_name": user.full_name,
+            "username": user.username,
+            "message": feedback_text
+        }
+        try:
+            with open("feedback.jsonl", "a", encoding="utf-8") as f:
+                f.write(json.dumps(feedback_entry) + "\n")
+        except Exception as e:
+            logger.warning(f"Could not save to feedback.jsonl: {e}")
+
+        # Send confirmation to user
+        await update.message.reply_html(
+            "📨 <b>Feedback Received!</b>\n\n"
+            "Thank you! Your message has been forwarded directly to the administrator."
+        )
+
+        # Forward directly to Admin in Telegram
+        if self.config.admin_chat_id:
+            now_str = datetime.now().strftime("%I:%M %p on %d %b %Y")
+            admin_msg = (
+                "💬 <b>New User Feedback Received:</b>\n\n"
+                f"<b>From:</b> {user.full_name} ({uname})\n"
+                f"<b>User ID:</b> <code>{u_str}</code>\n"
+                f"<b>Time:</b> {now_str}\n\n"
+                f"<b>Message:</b>\n<i>\"{feedback_text}\"</i>"
+            )
+            try:
+                await context.bot.send_message(
+                    chat_id=self.config.admin_chat_id,
+                    text=admin_msg,
+                    parse_mode="HTML"
+                )
+            except Exception as e:
+                logger.error(f"Failed to forward feedback to admin: {e}")
 
     async def handle_approval_callback(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         """Processes Admin inline keyboard clicks for user approval/rejection."""

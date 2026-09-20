@@ -25,3 +25,4 @@ Thumbs.db
 state.json
 available_movies.json
 current_shows.json
+feedback.jsonl
