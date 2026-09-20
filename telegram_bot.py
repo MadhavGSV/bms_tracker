@@ -5,9 +5,11 @@ import asyncio
 import json
 import logging
 import secrets
-from datetime import datetime
-from typing import Optional, TYPE_CHECKING
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Optional, Dict, List, Tuple, TYPE_CHECKING
 from telegram import Update, InlineKeyboardMarkup, InlineKeyboardButton
+from telegram.error import BadRequest
 from telegram.ext import (
     Application,
     ApplicationBuilder,
@@ -24,6 +26,73 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("bms_monitor.bot")
 
+# Curated instant fallback movies per major city for sub-50ms WhatsApp-style bot responses
+DEFAULT_TRENDING_MOVIES: Dict[str, List[Dict[str, str]]] = {
+    "hyderabad": [
+        {"title": "Resident Evil", "info": "A | English, Telugu, Hindi"},
+        {"title": "Daayra", "info": "A | Hindi, Malayalam"},
+        {"title": "VIBE", "info": "A | Hindi"},
+        {"title": "Mandaadi", "info": "UA16+ | Tamil, Telugu"},
+        {"title": "Mirzapur: The Movie", "info": "A | Hindi, Telugu"},
+        {"title": "Avengers: Endgame", "info": "UA | English, Telugu, Hindi"},
+    ],
+    "bengaluru": [
+        {"title": "Resident Evil", "info": "A | English, Kannada, Hindi"},
+        {"title": "Daayra", "info": "A | Hindi, Kannada, Malayalam"},
+        {"title": "VIBE", "info": "A | Hindi"},
+        {"title": "Mandaadi", "info": "UA16+ | Kannada, Tamil"},
+        {"title": "Avengers: Endgame", "info": "UA | English, Kannada"},
+    ],
+    "mumbai": [
+        {"title": "Resident Evil", "info": "A | English, Hindi"},
+        {"title": "Daayra", "info": "A | Hindi"},
+        {"title": "VIBE", "info": "A | Hindi"},
+        {"title": "Mirzapur: The Movie", "info": "A | Hindi"},
+        {"title": "Avengers: Endgame", "info": "UA | English, Hindi"},
+    ],
+    "ncr": [
+        {"title": "Resident Evil", "info": "A | English, Hindi"},
+        {"title": "Daayra", "info": "A | Hindi"},
+        {"title": "VIBE", "info": "A | Hindi"},
+        {"title": "Mirzapur: The Movie", "info": "A | Hindi"},
+        {"title": "Avengers: Endgame", "info": "UA | English, Hindi"},
+    ],
+    "chennai": [
+        {"title": "Resident Evil", "info": "A | English, Tamil"},
+        {"title": "Mandaadi", "info": "UA16+ | Tamil"},
+        {"title": "Daayra", "info": "A | Tamil, Malayalam"},
+        {"title": "VIBE", "info": "A | Tamil, Hindi"},
+        {"title": "Avengers: Endgame", "info": "UA | English, Tamil"},
+    ],
+    "pune": [
+        {"title": "Resident Evil", "info": "A | English, Hindi, Marathi"},
+        {"title": "Daayra", "info": "A | Hindi, Marathi"},
+        {"title": "VIBE", "info": "A | Hindi"},
+        {"title": "Mirzapur: The Movie", "info": "A | Hindi"},
+        {"title": "Avengers: Endgame", "info": "UA | English, Hindi"},
+    ],
+    "kochi": [
+        {"title": "Daayra", "info": "A | Malayalam"},
+        {"title": "Mandaadi", "info": "UA16+ | Malayalam, Tamil"},
+        {"title": "Resident Evil", "info": "A | English, Malayalam"},
+        {"title": "Bethlehem Kudumba Unit", "info": "UA | Malayalam"},
+        {"title": "Avengers: Endgame", "info": "UA | English"},
+    ],
+}
+
+
+def get_upcoming_weekend_dates() -> List[str]:
+    """Returns YYYY-MM-DD strings for the upcoming Saturday and Sunday."""
+    now = datetime.now()
+    days_to_sat = (5 - now.weekday()) % 7
+    days_to_sun = (6 - now.weekday()) % 7
+    if days_to_sat == 0 and now.hour >= 22:
+        days_to_sat += 7
+        days_to_sun += 7
+    sat = (now + timedelta(days=days_to_sat)).strftime("%Y-%m-%d")
+    sun = (now + timedelta(days=days_to_sun)).strftime("%Y-%m-%d")
+    return sorted(list({sat, sun}))
+
 
 class MonitorTelegramBot:
     """Manages Telegram bot command handlers, access control, and interactive controls."""
@@ -32,6 +101,7 @@ class MonitorTelegramBot:
         self.config = config
         self.monitor = monitor
         self.app: Optional[Application] = None
+        self.wizard_sessions: Dict[int, dict] = {}
 
     def is_user_authorized(self, user_id: int) -> bool:
         """Checks whether the given user ID is allowed to execute commands."""
@@ -61,6 +131,11 @@ class MonitorTelegramBot:
         # Command handlers
         self.app.add_handler(CommandHandler("start", self.cmd_start))
         self.app.add_handler(CommandHandler("help", self.cmd_help))
+        self.app.add_handler(CommandHandler("setup", self.cmd_setup))
+        self.app.add_handler(CommandHandler("wizard", self.cmd_setup))
+        self.app.add_handler(CommandHandler("menu", self.cmd_setup))
+        self.app.add_handler(CommandHandler("all_theatres", self.cmd_all_theatres))
+        self.app.add_handler(CommandHandler("settings", self.cmd_alerts))
         self.app.add_handler(CommandHandler("status", self.cmd_status))
         self.app.add_handler(CommandHandler("movie", self.cmd_movie))
         self.app.add_handler(CommandHandler("city", self.cmd_city))
@@ -97,8 +172,8 @@ class MonitorTelegramBot:
         self.app.add_handler(CommandHandler("revoke", self.cmd_revoke))
         self.app.add_handler(CommandHandler("update", self.cmd_update))
 
-        # Callback query handler for inline button approval
-        self.app.add_handler(CallbackQueryHandler(self.handle_approval_callback))
+        # Callback query handler for all inline button clicks
+        self.app.add_handler(CallbackQueryHandler(self.handle_callback))
 
         return self.app
 
@@ -146,13 +221,23 @@ class MonitorTelegramBot:
         # 2. Approved user
         if self.is_user_authorized(user.id):
             is_admin_badge = "👑 [Admin]" if self.is_admin(user.id) else "🎟️ [User]"
+            keyboard = [
+                [InlineKeyboardButton("🚀 1-Tap Setup Wizard", callback_data="wiz:start")],
+                [
+                    InlineKeyboardButton("🏛️ All Theatres", callback_data="allth:p:1"),
+                    InlineKeyboardButton("🔔 Alert Settings", callback_data="wiz:act:alerts"),
+                ],
+                [
+                    InlineKeyboardButton("📊 Status", callback_data="wiz:act:status"),
+                    InlineKeyboardButton("⚡ Check Now", callback_data="wiz:act:check_now"),
+                ]
+            ]
             msg = (
                 f"🎬 <b>BookMyShow Movie Monitor Active!</b> {is_admin_badge}\n\n"
                 f"Welcome, {user.first_name}!\n\n"
-                "Use /alert to set up a ticket alert,\n"
-                "or /help to see all available commands."
+                "Tap <b>🚀 1-Tap Setup Wizard</b> below to select your movie, theatres, formats, and dates without typing, or pick an option:"
             )
-            await update.message.reply_html(msg)
+            await update.message.reply_html(msg, reply_markup=InlineKeyboardMarkup(keyboard))
             return
 
         # 3. Unauthorized user -> Record request & notify Admin
@@ -213,8 +298,11 @@ class MonitorTelegramBot:
 
         msg = (
             "📋 <b>Available Commands:</b>\n\n"
+            "<b>🚀 1-Tap Interactive Controls:</b>\n"
+            "/setup (or /wizard, /menu) — Interactive 1-tap movie & theatre setup wizard\n"
+            "/all_theatres — View and toggle all cinemas in your city\n"
+            "/alerts (or /settings) — 1-tap toggle switches for all alert notifications\n\n"
             "<b>Alerts & Movies:</b>\n"
-            "/alerts — View all available alert types & current status\n"
             "/alert &lt;movie&gt; [| theatre] [| format] — Create ticket alert\n"
             "/my_alerts — View your active alert rules\n"
             "/notify [type] — Toggle specific alert types on/off\n"
@@ -583,37 +671,54 @@ class MonitorTelegramBot:
             f"Alerts will only be sent when new changes are detected."
         )
 
-    async def cmd_alerts(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
-        """Displays all different alert types available, their descriptions, and active status."""
-        if not await self.check_access(update):
-            return
-
+    def build_alerts_view(self) -> Tuple[str, InlineKeyboardMarkup]:
+        """Builds interactive alerts view with 1-tap toggle buttons for every notification type."""
         flags = self.config.notify_flags
         fmt_str = ", ".join(self.config.format_filters) if self.config.format_filters else "All screen formats (no filter)"
-        th_mode = "Favourite cinemas only" if self.config.theatre_mode == "favourites" else "All Hyderabad cinemas"
+        city_title = self.config.city.title()
+        th_mode = "Favourite cinemas only" if self.config.theatre_mode == "favourites" else f"All {city_title} cinemas"
         favs = ", ".join(self.config.favourite_theatres) if self.config.favourite_theatres else "None"
         mins = round(self.config.check_interval_seconds / 60, 1)
+
+        keyboard = [
+            [
+                InlineKeyboardButton(f"{'✅' if flags.booking_open else '❌'} 🎟️ Booking Open", callback_data="notif:t:booking_open"),
+                InlineKeyboardButton(f"{'✅' if flags.new_theatre else '❌'} 🏛️ New Theatre", callback_data="notif:t:new_theatre"),
+            ],
+            [
+                InlineKeyboardButton(f"{'✅' if flags.new_show else '❌'} 🔔 New Show", callback_data="notif:t:new_show"),
+                InlineKeyboardButton(f"{'✅' if flags.new_date else '❌'} 📅 New Date", callback_data="notif:t:new_date"),
+            ],
+            [
+                InlineKeyboardButton(f"{'✅' if flags.timing_change else '❌'} ⏰ Timing Change", callback_data="notif:t:timing_change"),
+                InlineKeyboardButton(f"{'✅' if flags.removed_show else '❌'} ❌ Show Removed", callback_data="notif:t:removed_show"),
+            ],
+            [
+                InlineKeyboardButton("🚀 1-Tap Setup Wizard", callback_data="wiz:start"),
+                InlineKeyboardButton("⚡ Check Now", callback_data="wiz:act:check_now"),
+            ]
+        ]
 
         msg = (
             "🔔 <b>Available Alert Types & Current Status:</b>\n\n"
             f"1. 🎟️ <b>Booking Open</b>: {'✅ ENABLED' if flags.booking_open else '❌ DISABLED'}\n"
             "   <i>Triggers when tickets switch from 'Coming Soon' to bookable.</i>\n"
-            "   Toggle: <code>/notify booking_open</code>\n\n"
+            "   Toggle: <code>/notify booking_open</code> or tap button below\n\n"
             f"2. 🏛️ <b>New Theatre Added</b>: {'✅ ENABLED' if flags.new_theatre else '❌ DISABLED'}\n"
             "   <i>Triggers when a new cinema lists shows for the movie.</i>\n"
-            "   Toggle: <code>/notify new_theatre</code>\n\n"
+            "   Toggle: <code>/notify new_theatre</code> or tap button below\n\n"
             f"3. 🔔 <b>New Show Added</b>: {'✅ ENABLED' if flags.new_show else '❌ DISABLED'}\n"
             "   <i>Triggers when a new showtime slot is scheduled.</i>\n"
-            "   Toggle: <code>/notify new_show</code>\n\n"
+            "   Toggle: <code>/notify new_show</code> or tap button below\n\n"
             f"4. 📅 <b>New Date Available</b>: {'✅ ENABLED' if flags.new_date else '❌ DISABLED'}\n"
             "   <i>Triggers when a new date opens in the BMS date carousel.</i>\n"
-            "   Toggle: <code>/notify new_date</code>\n\n"
+            "   Toggle: <code>/notify new_date</code> or tap button below\n\n"
             f"5. ⏰ <b>Show Timing Rescheduled</b>: {'✅ ENABLED' if flags.timing_change else '❌ DISABLED'}\n"
             "   <i>Triggers when an existing show's time changes.</i>\n"
-            "   Toggle: <code>/notify timing_change</code>\n\n"
+            "   Toggle: <code>/notify timing_change</code> or tap button below\n\n"
             f"6. ❌ <b>Show Removed / Cancelled</b>: {'✅ ENABLED' if flags.removed_show else '❌ DISABLED'}\n"
             "   <i>Triggers when a show is cancelled or removed.</i>\n"
-            "   Toggle: <code>/notify removed_show</code>\n\n"
+            "   Toggle: <code>/notify removed_show</code> or tap button below\n\n"
             "━━━━━━━━━━━━━━━━━━━\n"
             "🎯 <b>Custom Filtering & Pacing:</b>\n\n"
             f"• 🎦 <b>Screen Formats:</b> {fmt_str}\n"
@@ -625,9 +730,17 @@ class MonitorTelegramBot:
             "   <i>Change: <code>/interval &lt;min&gt;</code></i>\n\n"
             "🛡️ <b>Anti-Spam Guarantee:</b>\n"
             "Checks run 100% silently in the background. If nothing changes on BookMyShow, "
-            "zero notifications are sent."
+            "zero notifications are sent.\n\n"
+            "👇 <b>Tap any button below to toggle alert settings on/off:</b>"
         )
-        await update.message.reply_html(msg)
+        return msg, InlineKeyboardMarkup(keyboard)
+
+    async def cmd_alerts(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Displays all different alert types available with 1-tap toggle buttons."""
+        if not await self.check_access(update):
+            return
+        msg, markup = self.build_alerts_view()
+        await update.message.reply_html(msg, reply_markup=markup)
 
     async def cmd_notify(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         """View or toggle notification types."""
@@ -985,14 +1098,17 @@ class MonitorTelegramBot:
                     chat_id=target_id,
                     text=(
                         "🎉 <b>Your Access Request Has Been Approved!</b>\n\n"
-                        "You can now use the BookMyShow Monitor.\n\n"
-                        "<b>Try these commands:</b>\n"
-                        "• /alert &lt;Movie&gt; — Set up a movie alert\n"
-                        "• /movies — See movies on BookMyShow\n"
-                        "• /theatre_formats — See screen formats\n"
-                        "• /help — Full command guide"
+                        "You can now use the BookMyShow Movie Monitor.\n\n"
+                        "Tap <b>🚀 Start 1-Tap Setup</b> below to pick your movie, theatres, formats, and dates without typing:"
                     ),
-                    parse_mode="HTML"
+                    parse_mode="HTML",
+                    reply_markup=InlineKeyboardMarkup([
+                        [InlineKeyboardButton("🚀 Start 1-Tap Setup", callback_data="wiz:start")],
+                        [
+                            InlineKeyboardButton("🏛️ All Theatres", callback_data="allth:p:1"),
+                            InlineKeyboardButton("🔔 Alert Settings", callback_data="wiz:act:alerts"),
+                        ]
+                    ])
                 )
             except Exception as e:
                 logger.warning(f"Could not notify approved user {target_id}: {e}")
@@ -1046,9 +1162,17 @@ class MonitorTelegramBot:
                 del self.config.pending_requests[u_str]
             self.config.save()
 
+            keyboard = [
+                [InlineKeyboardButton("🚀 Start 1-Tap Setup", callback_data="wiz:start")],
+                [
+                    InlineKeyboardButton("🏛️ All Theatres", callback_data="allth:p:1"),
+                    InlineKeyboardButton("🔔 Alert Settings", callback_data="wiz:act:alerts"),
+                ]
+            ]
             await update.message.reply_html(
                 "🎉 <b>Invite Code Accepted!</b>\n\n"
-                "Your access has been activated. Use /help to see all available commands or /alert to set up movie alerts!"
+                "Your access has been activated. Tap <b>🚀 Start 1-Tap Setup</b> below to configure your ticket alerts with one tap!",
+                reply_markup=InlineKeyboardMarkup(keyboard)
             )
             # Notify Admin
             if self.config.admin_chat_id:
@@ -1191,6 +1315,607 @@ class MonitorTelegramBot:
         except Exception as e:
             logger.error(f"Error during /update: {e}")
             await status_msg.edit_text(f"❌ Failed to run git pull: {e}")
+
+    # =========================================================================
+    # Interactive WhatsApp-Style Button Bot & Setup Wizard
+    # =========================================================================
+
+    def get_quick_movies_for_city(self, city: str) -> List[Dict[str, str]]:
+        """Returns instantly accessible movie list for city (from cache or curated list, <50ms)."""
+        city_slug = city.lower().replace(" ", "-")
+        cache_candidates = [
+            f"available_movies_{city_slug}.json",
+            "available_movies.json",
+        ]
+        for p in cache_candidates:
+            if Path(p).exists():
+                try:
+                    with open(p, "r", encoding="utf-8") as f:
+                        data = json.load(f)
+                        if data and isinstance(data, list):
+                            return data
+                except Exception:
+                    pass
+
+        # Fallback to curated instant blockbusters
+        key = "hyderabad"
+        for k in DEFAULT_TRENDING_MOVIES:
+            if k in city_slug or city_slug in k:
+                key = k
+                break
+        return DEFAULT_TRENDING_MOVIES.get(key, DEFAULT_TRENDING_MOVIES["hyderabad"])
+
+    def init_wizard_session(self, user_id: int) -> dict:
+        """Initializes a fresh wizard state for the user."""
+        city = self.config.city or "hyderabad"
+        movies = self.get_quick_movies_for_city(city)
+        return {
+            "city": city,
+            "movies": movies,
+            "movie": self.config.movie_title or (movies[0]["title"] if movies else "Resident Evil"),
+            "theatre_mode": self.config.theatre_mode or "favourites",
+            "theatres": list(self.config.favourite_theatres) if self.config.favourite_theatres else [],
+            "formats": list(self.config.format_filters) if self.config.format_filters else [],
+            "dates": list(self.config.monitored_dates) if self.config.monitored_dates else [],
+        }
+
+    def get_wizard_session(self, user_id: int) -> dict:
+        """Retrieves or creates the user's wizard session."""
+        if user_id not in self.wizard_sessions:
+            self.wizard_sessions[user_id] = self.init_wizard_session(user_id)
+        return self.wizard_sessions[user_id]
+
+    async def cmd_setup(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Launch interactive 1-tap WhatsApp-style setup wizard."""
+        if not await self.check_access(update):
+            return
+        user_id = update.effective_user.id
+        self.wizard_sessions[user_id] = self.init_wizard_session(user_id)
+        text, markup = self.build_city_step(user_id)
+        await update.message.reply_html(text, reply_markup=markup)
+
+    async def cmd_all_theatres(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """View and toggle all available theatres in the active city."""
+        if not await self.check_access(update):
+            return
+        city = self.config.city or "hyderabad"
+        text, markup = self.build_all_theatres_view(city, page=1)
+        await update.message.reply_html(text, reply_markup=markup)
+
+    # -------------------------------------------------------------------------
+    # Wizard Step Builders
+    # -------------------------------------------------------------------------
+
+    def build_city_step(self, user_id: int) -> Tuple[str, InlineKeyboardMarkup]:
+        sess = self.get_wizard_session(user_id)
+        cur_city = sess["city"].lower()
+
+        city_options = [
+            ("hyderabad", "Hyderabad"),
+            ("bengaluru", "Bengaluru"),
+            ("mumbai", "Mumbai"),
+            ("ncr", "Delhi-NCR"),
+            ("chennai", "Chennai"),
+            ("pune", "Pune"),
+            ("kochi", "Kochi"),
+        ]
+        keyboard: List[List[InlineKeyboardButton]] = []
+        row: List[InlineKeyboardButton] = []
+        for slug, name in city_options:
+            mark = "✅ " if slug == cur_city else "📍 "
+            row.append(InlineKeyboardButton(f"{mark}{name}", callback_data=f"wiz:c:{slug}"))
+            if len(row) == 2:
+                keyboard.append(row)
+                row = []
+        if row:
+            keyboard.append(row)
+
+        keyboard.append([
+            InlineKeyboardButton("Next: Select Movie ➡️", callback_data="wiz:goto:movie")
+        ])
+
+        text = (
+            "🏙️ <b>Step 1/5: Select Your City</b>\n\n"
+            f"Active City: <b>{cur_city.title()}</b>\n\n"
+            "Tap a city below to switch region, or tap <b>Next</b> to proceed:"
+        )
+        return text, InlineKeyboardMarkup(keyboard)
+
+    def build_movie_step(self, user_id: int) -> Tuple[str, InlineKeyboardMarkup]:
+        sess = self.get_wizard_session(user_id)
+        city = sess["city"]
+        movies = sess.get("movies") or self.get_quick_movies_for_city(city)
+        sess["movies"] = movies
+        cur_movie = sess.get("movie", "")
+
+        keyboard: List[List[InlineKeyboardButton]] = []
+        for idx, m in enumerate(movies[:6]):
+            title = m.get("title", "")
+            short_title = (title[:22] + "…") if len(title) > 24 else title
+            mark = "✅ " if title.lower() == cur_movie.lower() else "🎬 "
+            keyboard.append([InlineKeyboardButton(f"{mark}{short_title}", callback_data=f"wiz:m:{idx}")])
+
+        keyboard.append([
+            InlineKeyboardButton("✏️ Type Custom Title", callback_data="wiz:m:custom")
+        ])
+        keyboard.append([
+            InlineKeyboardButton("⬅️ Cities", callback_data="wiz:goto:city"),
+            InlineKeyboardButton("Next: Theatres ➡️", callback_data="wiz:goto:theatre")
+        ])
+
+        text = (
+            f"🎬 <b>Step 2/5: Select Movie ({city.title()})</b>\n\n"
+            f"Currently Selected: <b>{cur_movie or 'None'}</b>\n\n"
+            "Tap any movie below to select it, or type a custom title:"
+        )
+        return text, InlineKeyboardMarkup(keyboard)
+
+    def build_theatre_step(self, user_id: int) -> Tuple[str, InlineKeyboardMarkup]:
+        from theatre_profiler import theatre_profiler
+        theatre_profiler.load()
+        sess = self.get_wizard_session(user_id)
+        city = sess["city"]
+        mode = sess.get("theatre_mode", "favourites")
+        user_theatres = sess.get("theatres", [])
+        city_theatres = list(theatre_profiler.get_theatres_for_city(city).keys())
+
+        keyboard: List[List[InlineKeyboardButton]] = []
+        # Mode toggle button
+        mode_btn_text = "🌟 Mode: Favourites Only" if mode == "favourites" else "🌐 Mode: ALL Theatres"
+        keyboard.append([InlineKeyboardButton(f"🔁 {mode_btn_text}", callback_data="wiz:th:mode")])
+
+        # Top flagship cinemas
+        flagships = city_theatres[:5]
+        for idx, th in enumerate(flagships):
+            short = th.split(":")[0] if ":" in th else th
+            short = short.replace("Cinemas", "").replace("Multiplex", "").strip()
+            if len(short) > 22:
+                short = short[:21] + "…"
+            is_sel = any(th.lower() in t.lower() or t.lower() in th.lower() for t in user_theatres)
+            mark = "✅ " if is_sel else "⬜ "
+            keyboard.append([InlineKeyboardButton(f"{mark}{short}", callback_data=f"wiz:th:t:{idx}")])
+
+        keyboard.append([
+            InlineKeyboardButton(f"🏛️ Browse All {len(city_theatres)} Theatres ➡️", callback_data="allth:p:1")
+        ])
+        keyboard.append([
+            InlineKeyboardButton("⬅️ Movie", callback_data="wiz:goto:movie"),
+            InlineKeyboardButton("Next: Formats ➡️", callback_data="wiz:goto:format")
+        ])
+
+        if mode == "all":
+            th_status = "Tracking <b>ALL</b> cinemas in the city"
+        else:
+            sel_count = len(user_theatres)
+            th_status = f"Tracking <b>{sel_count} favourite cinema(s)</b>" if sel_count else "<b>No favourites selected (tap below)</b>"
+
+        text = (
+            f"🏛️ <b>Step 3/5: Select Theatres ({city.title()})</b>\n\n"
+            f"Status: {th_status}\n\n"
+            "Tap flagship cinemas below to toggle favourites, switch modes, or browse all cinemas:"
+        )
+        return text, InlineKeyboardMarkup(keyboard)
+
+    def build_format_step(self, user_id: int) -> Tuple[str, InlineKeyboardMarkup]:
+        from theatre_profiler import theatre_profiler
+        theatre_profiler.load()
+        sess = self.get_wizard_session(user_id)
+        city = sess["city"]
+        cur_fmts = sess.get("formats", [])
+        city_fmts = theatre_profiler.get_formats_for_city(city)
+
+        candidates = ["IMAX", "Dolby Atmos", "PCX", "4DX", "ScreenX", "EPIQ", "P[XL] Laser"]
+        top_fmts = [f for f in candidates if f in city_fmts or f in ["IMAX", "Dolby Atmos", "4DX"]]
+        if not top_fmts:
+            top_fmts = city_fmts[:6]
+
+        keyboard: List[List[InlineKeyboardButton]] = []
+        all_mark = "✅ " if not cur_fmts else "⬜ "
+        keyboard.append([InlineKeyboardButton(f"{all_mark}All Screen Formats (No Filter)", callback_data="wiz:fmt:all")])
+
+        row: List[InlineKeyboardButton] = []
+        for idx, f in enumerate(top_fmts):
+            is_sel = f in cur_fmts
+            mark = "✅ " if is_sel else "⬜ "
+            row.append(InlineKeyboardButton(f"{mark}{f}", callback_data=f"wiz:fmt:t:{idx}"))
+            if len(row) == 2:
+                keyboard.append(row)
+                row = []
+        if row:
+            keyboard.append(row)
+
+        keyboard.append([
+            InlineKeyboardButton("⬅️ Theatres", callback_data="wiz:goto:theatre"),
+            InlineKeyboardButton("Next: Dates ➡️", callback_data="wiz:goto:date")
+        ])
+
+        fmt_display = ", ".join(cur_fmts) if cur_fmts else "All Screen Formats (Recommended)"
+        text = (
+            "🎦 <b>Step 4/5: Screen Formats Filter</b>\n\n"
+            f"Active Filter: <b>{fmt_display}</b>\n\n"
+            "Choose premium screen formats to track, or keep All Formats to catch any screen:"
+        )
+        return text, InlineKeyboardMarkup(keyboard)
+
+    def build_date_step(self, user_id: int) -> Tuple[str, InlineKeyboardMarkup]:
+        sess = self.get_wizard_session(user_id)
+        cur_dates = sess.get("dates", [])
+
+        keyboard = [
+            [InlineKeyboardButton("🌟 Auto-Track All Dates (Recommended)", callback_data="wiz:dt:all")],
+            [
+                InlineKeyboardButton("📅 Today Only", callback_data="wiz:dt:today"),
+                InlineKeyboardButton("📅 Tomorrow Only", callback_data="wiz:dt:tomorrow"),
+            ],
+            [InlineKeyboardButton("🍿 This Weekend", callback_data="wiz:dt:weekend")],
+            [
+                InlineKeyboardButton("⬅️ Formats", callback_data="wiz:goto:format"),
+                InlineKeyboardButton("✅ Finish & Activate Alert", callback_data="wiz:dt:finish"),
+            ]
+        ]
+
+        dates_display = ", ".join(cur_dates) if cur_dates else "All Available Dates (Auto-Tracked)"
+        text = (
+            "📅 <b>Step 5/5: Monitored Dates</b>\n\n"
+            f"Active Schedule: <b>{dates_display}</b>\n\n"
+            "Select which dates to monitor on BookMyShow, then tap <b>Finish & Activate</b>:"
+        )
+        return text, InlineKeyboardMarkup(keyboard)
+
+    def build_finish_summary(self, user_id: int) -> Tuple[str, InlineKeyboardMarkup]:
+        sess = self.get_wizard_session(user_id)
+        # Apply wizard configuration directly to monitor config
+        self.config.city = sess["city"]
+        self.config.movie_title = sess["movie"]
+        self.config.movie_url = None
+        self.config.theatre_mode = sess["theatre_mode"]
+        if sess["theatres"]:
+            self.config.favourite_theatres = list(sess["theatres"])
+        self.config.format_filters = list(sess["formats"])
+        self.config.monitored_dates = list(sess["dates"])
+        self.config.save()
+        self.monitor.state_manager.is_first_run = True
+
+        th_display = "All Theatres in City" if self.config.theatre_mode == "all" else (", ".join(self.config.favourite_theatres) or "Default Flagships")
+        fmt_display = ", ".join(self.config.format_filters) if self.config.format_filters else "All Screen Formats"
+        dt_display = ", ".join(self.config.monitored_dates) if self.config.monitored_dates else "All Available Dates (Auto-Tracked)"
+
+        keyboard = [
+            [
+                InlineKeyboardButton("⚡ Check Now", callback_data="wiz:act:check_now"),
+                InlineKeyboardButton("🔔 Toggle Alerts", callback_data="wiz:act:alerts"),
+            ],
+            [
+                InlineKeyboardButton("🏛️ All Theatres", callback_data="allth:p:1"),
+                InlineKeyboardButton("🔄 Re-run Setup", callback_data="wiz:start"),
+            ]
+        ]
+
+        text = (
+            "🎉 <b>Ticket Alert Configured & Active!</b>\n\n"
+            f"🎬 <b>Movie:</b> {self.config.movie_title}\n"
+            f"🏙️ <b>City:</b> {self.config.city.title()}\n"
+            f"🏛️ <b>Theatres:</b> {th_display}\n"
+            f"🎦 <b>Formats:</b> {fmt_display}\n"
+            f"📅 <b>Dates:</b> {dt_display}\n"
+            "━━━━━━━━━━━━━━━━━━━━━\n"
+            "🔔 <b>Active Alerts:</b> Booking Open, New Theatres, New Shows\n"
+            "🛡️ <b>Checks:</b> Running automatically in the background.\n\n"
+            "<i>You will be alerted immediately as soon as tickets or shows drop!</i>"
+        )
+        return text, InlineKeyboardMarkup(keyboard)
+
+    def build_all_theatres_view(self, city: str, page: int = 1) -> Tuple[str, InlineKeyboardMarkup]:
+        from theatre_profiler import theatre_profiler
+        theatre_profiler.load()
+        theatres_on_page, current_page, total_pages = theatre_profiler.get_paginated_theatres(city, page=page, page_size=5)
+
+        keyboard: List[List[InlineKeyboardButton]] = []
+        for idx, th in enumerate(theatres_on_page):
+            is_sel = any(th.lower() in t.lower() or t.lower() in th.lower() for t in self.config.favourite_theatres)
+            mark = "✅ " if is_sel else "⬜ "
+            display_name = th.split(":")[0] if ":" in th else th
+            if len(display_name) > 22:
+                display_name = display_name[:21] + "…"
+            keyboard.append([InlineKeyboardButton(f"{mark}{display_name}", callback_data=f"allth:t:{current_page}:{idx}")])
+
+        # Pagination controls
+        nav_row: List[InlineKeyboardButton] = []
+        if current_page > 1:
+            nav_row.append(InlineKeyboardButton("⬅️ Prev", callback_data=f"allth:p:{current_page - 1}"))
+        nav_row.append(InlineKeyboardButton(f"📄 {current_page}/{total_pages}", callback_data="allth:noop"))
+        if current_page < total_pages:
+            nav_row.append(InlineKeyboardButton("Next ➡️", callback_data=f"allth:p:{current_page + 1}"))
+        keyboard.append(nav_row)
+
+        keyboard.append([
+            InlineKeyboardButton("⚙️ Back to Setup Wizard", callback_data="wiz:goto:theatre"),
+            InlineKeyboardButton("🔔 Alerts", callback_data="wiz:act:alerts"),
+        ])
+
+        total_theatres = len(theatre_profiler.get_theatres_for_city(city))
+        text = (
+            f"🏛️ <b>All Available Theatres — {city.title()}</b>\n"
+            f"Showing {len(theatres_on_page)} of {total_theatres} cinemas (Page {current_page}/{total_pages})\n\n"
+            "Tap any cinema to toggle it in your favourites <b>[✅ Added] / [⬜ Not Added]</b>:"
+        )
+        return text, InlineKeyboardMarkup(keyboard)
+
+    async def _safe_edit(self, query, text: str, markup: InlineKeyboardMarkup):
+        """Safely edits message, suppressing benign 'Message is not modified' errors."""
+        try:
+            await query.edit_message_text(text, reply_markup=markup, parse_mode="HTML")
+        except BadRequest as e:
+            if "Message is not modified" not in str(e):
+                logger.debug(f"BadRequest editing message: {e}")
+
+    # -------------------------------------------------------------------------
+    # Central Callback Query Router
+    # -------------------------------------------------------------------------
+
+    async def handle_callback(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Unified router for all inline button clicks."""
+        query = update.callback_query
+        if not query or not query.data:
+            return
+        data = query.data
+        if data.startswith("approve:") or data.startswith("reject:") or data.startswith("appr_int:") or data.startswith("rej_int:"):
+            await self.handle_approval_callback(update, context)
+        elif data.startswith("wiz:"):
+            await self.handle_wizard_callback(update, context)
+        elif data.startswith("allth:"):
+            await self.handle_all_theatres_callback(update, context)
+        elif data.startswith("notif:"):
+            await self.handle_notify_toggle_callback(update, context)
+
+    async def handle_all_theatres_callback(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Handles pagination and theatre toggles in the all theatres directory."""
+        query = update.callback_query
+        if not query or not query.data:
+            return
+        await query.answer()
+
+        from theatre_profiler import theatre_profiler
+        theatre_profiler.load()
+        city = self.config.city or "hyderabad"
+
+        parts = query.data.split(":")
+        if len(parts) >= 3 and parts[1] == "p":
+            page = int(parts[2])
+            text, markup = self.build_all_theatres_view(city, page=page)
+            await self._safe_edit(query, text, markup)
+        elif len(parts) >= 4 and parts[1] == "t":
+            page = int(parts[2])
+            idx = int(parts[3])
+            theatres_on_page, cur_page, total_pages = theatre_profiler.get_paginated_theatres(city, page=page, page_size=5)
+            if 0 <= idx < len(theatres_on_page):
+                target_th = theatres_on_page[idx]
+                matched = None
+                for fav in self.config.favourite_theatres:
+                    if target_th.lower() in fav.lower() or fav.lower() in target_th.lower():
+                        matched = fav
+                        break
+                if matched:
+                    self.config.favourite_theatres.remove(matched)
+                else:
+                    self.config.favourite_theatres.append(target_th)
+                    self.config.theatre_mode = "favourites"
+                self.config.save()
+
+                user = update.effective_user
+                if user and user.id in self.wizard_sessions:
+                    self.wizard_sessions[user.id]["theatres"] = list(self.config.favourite_theatres)
+                    self.wizard_sessions[user.id]["theatre_mode"] = self.config.theatre_mode
+
+                text, markup = self.build_all_theatres_view(city, page=page)
+                await self._safe_edit(query, text, markup)
+
+    async def handle_notify_toggle_callback(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Handles 1-tap toggling of notification flags."""
+        query = update.callback_query
+        if not query or not query.data:
+            return
+        await query.answer()
+
+        parts = query.data.split(":")
+        if len(parts) >= 3 and parts[1] == "t":
+            opt = parts[2].lower().strip()
+            flags = self.config.notify_flags
+            if hasattr(flags, opt):
+                new_val = not getattr(flags, opt)
+                setattr(flags, opt, new_val)
+                self.config.save()
+                text, markup = self.build_alerts_view()
+                await self._safe_edit(query, text, markup)
+
+    async def handle_wizard_callback(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Handles 1-tap setup wizard choices and actions."""
+        query = update.callback_query
+        if not query or not query.data:
+            return
+        await query.answer()
+
+        user = update.effective_user
+        if not user:
+            return
+        user_id = user.id
+        sess = self.get_wizard_session(user_id)
+        data = query.data
+
+        if data == "wiz:start":
+            self.wizard_sessions[user_id] = self.init_wizard_session(user_id)
+            text, markup = self.build_city_step(user_id)
+            await self._safe_edit(query, text, markup)
+            return
+
+        if data.startswith("wiz:goto:"):
+            step = data.split(":")[-1]
+            if step == "city":
+                text, markup = self.build_city_step(user_id)
+            elif step == "movie":
+                text, markup = self.build_movie_step(user_id)
+            elif step == "theatre":
+                text, markup = self.build_theatre_step(user_id)
+            elif step == "format":
+                text, markup = self.build_format_step(user_id)
+            elif step == "date":
+                text, markup = self.build_date_step(user_id)
+            else:
+                text, markup = self.build_city_step(user_id)
+            await self._safe_edit(query, text, markup)
+            return
+
+        if data.startswith("wiz:c:"):
+            city_slug = data.split(":")[-1]
+            sess["city"] = city_slug
+            self.config.city = city_slug
+            self.config.save()
+            sess["movies"] = self.get_quick_movies_for_city(city_slug)
+            if sess["movies"]:
+                sess["movie"] = sess["movies"][0]["title"]
+            text, markup = self.build_movie_step(user_id)
+            await self._safe_edit(query, text, markup)
+            return
+
+        if data.startswith("wiz:m:"):
+            m_val = data.split(":")[-1]
+            if m_val == "custom":
+                text = (
+                    "✏️ <b>Custom Movie Title Selection:</b>\n\n"
+                    "To monitor a movie not listed in the quick buttons, reply with:\n"
+                    "<code>/movie &lt;Title&gt;</code>\n\n"
+                    "<i>Example:</i> <code>/movie Kalki 2898 AD</code>\n\n"
+                    "After sending your title, run /setup anytime to continue configuring."
+                )
+                markup = InlineKeyboardMarkup([
+                    [InlineKeyboardButton("⬅️ Back to Movie List", callback_data="wiz:goto:movie")]
+                ])
+                await self._safe_edit(query, text, markup)
+                return
+            elif m_val.isdigit():
+                idx = int(m_val)
+                movies = sess.get("movies", [])
+                if 0 <= idx < len(movies):
+                    sess["movie"] = movies[idx]["title"]
+                    text, markup = self.build_theatre_step(user_id)
+                    await self._safe_edit(query, text, markup)
+                    return
+
+        if data == "wiz:th:mode":
+            cur_mode = sess.get("theatre_mode", "favourites")
+            sess["theatre_mode"] = "all" if cur_mode == "favourites" else "favourites"
+            text, markup = self.build_theatre_step(user_id)
+            await self._safe_edit(query, text, markup)
+            return
+
+        if data.startswith("wiz:th:t:"):
+            idx = int(data.split(":")[-1])
+            from theatre_profiler import theatre_profiler
+            theatre_profiler.load()
+            city = sess["city"]
+            city_theatres = list(theatre_profiler.get_theatres_for_city(city).keys())
+            flagships = city_theatres[:5]
+            if 0 <= idx < len(flagships):
+                target_th = flagships[idx]
+                user_theatres = sess.get("theatres", [])
+                matched = None
+                for t in user_theatres:
+                    if target_th.lower() in t.lower() or t.lower() in target_th.lower():
+                        matched = t
+                        break
+                if matched:
+                    user_theatres.remove(matched)
+                else:
+                    user_theatres.append(target_th)
+                    sess["theatre_mode"] = "favourites"
+                sess["theatres"] = user_theatres
+                text, markup = self.build_theatre_step(user_id)
+                await self._safe_edit(query, text, markup)
+                return
+
+        if data == "wiz:fmt:all":
+            sess["formats"] = []
+            text, markup = self.build_format_step(user_id)
+            await self._safe_edit(query, text, markup)
+            return
+
+        if data.startswith("wiz:fmt:t:"):
+            idx = int(data.split(":")[-1])
+            from theatre_profiler import theatre_profiler
+            theatre_profiler.load()
+            city = sess["city"]
+            city_fmts = theatre_profiler.get_formats_for_city(city)
+            candidates = ["IMAX", "Dolby Atmos", "PCX", "4DX", "ScreenX", "EPIQ", "P[XL] Laser"]
+            top_fmts = [f for f in candidates if f in city_fmts or f in ["IMAX", "Dolby Atmos", "4DX"]]
+            if not top_fmts:
+                top_fmts = city_fmts[:6]
+            if 0 <= idx < len(top_fmts):
+                fmt_name = top_fmts[idx]
+                user_fmts = sess.get("formats", [])
+                if fmt_name in user_fmts:
+                    user_fmts.remove(fmt_name)
+                else:
+                    user_fmts.append(fmt_name)
+                sess["formats"] = user_fmts
+                text, markup = self.build_format_step(user_id)
+                await self._safe_edit(query, text, markup)
+                return
+
+        if data.startswith("wiz:dt:"):
+            opt = data.split(":")[-1]
+            if opt == "all":
+                sess["dates"] = []
+                self.config.auto_track_new_dates = True
+            elif opt == "today":
+                sess["dates"] = [datetime.now().strftime("%Y-%m-%d")]
+            elif opt == "tomorrow":
+                sess["dates"] = [(datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")]
+            elif opt == "weekend":
+                sess["dates"] = get_upcoming_weekend_dates()
+            text, markup = self.build_finish_summary(user_id)
+            await self._safe_edit(query, text, markup)
+            return
+
+        if data == "wiz:act:check_now":
+            await query.edit_message_text("🔍 Checking BookMyShow now...")
+            try:
+                changes = await self.monitor.run_check_cycle()
+                res_txt = f"✅ Check complete. Detected {len(changes)} new change(s)." if changes else "✅ Check complete. No new changes detected."
+            except Exception as e:
+                res_txt = f"❌ Error during check: {e}"
+            markup = InlineKeyboardMarkup([
+                [InlineKeyboardButton("⚡ Check Again", callback_data="wiz:act:check_now"), InlineKeyboardButton("🔙 Menu", callback_data="wiz:act:status")]
+            ])
+            await query.edit_message_text(res_txt, reply_markup=markup)
+            return
+
+        if data == "wiz:act:alerts":
+            text, markup = self.build_alerts_view()
+            await self._safe_edit(query, text, markup)
+            return
+
+        if data == "wiz:act:status":
+            status_str = "ACTIVE" if self.monitor.is_running else "PAUSED"
+            mode_str = "Favourite theatres only" if self.config.theatre_mode == TheatreMode.FAVOURITES.value else "All theatres"
+            favs_str = ", ".join(self.config.favourite_theatres) or "None"
+            fmt_str = ", ".join(self.config.format_filters) if getattr(self.config, "format_filters", []) else "All Formats"
+            dates_str = "\n".join([f"• {d}" for d in self.config.monitored_dates]) if self.config.monitored_dates else "• All available dates (Auto-tracked)"
+            msg = (
+                f"📊 <b>Monitoring Status: {status_str}</b>\n\n"
+                f"🎬 <b>Movie:</b> {self.config.movie_title or 'None'}\n"
+                f"🏙️ <b>City:</b> {self.config.city.title()}\n"
+                f"🏛️ <b>Theatre Mode:</b> {mode_str}\n"
+                f"🏛️ <b>Favourites:</b> {favs_str}\n"
+                f"🎦 <b>Screen Formats:</b> {fmt_str}\n"
+                f"📅 <b>Dates:</b>\n{dates_str}\n"
+            )
+            markup = InlineKeyboardMarkup([
+                [InlineKeyboardButton("🚀 1-Tap Setup Wizard", callback_data="wiz:start")],
+                [InlineKeyboardButton("🔔 Alerts", callback_data="wiz:act:alerts"), InlineKeyboardButton("⚡ Check Now", callback_data="wiz:act:check_now")]
+            ])
+            await self._safe_edit(query, msg, markup)
+            return
+
 
 
 

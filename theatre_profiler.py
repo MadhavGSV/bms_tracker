@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import Dict, List, Optional, Set
+from typing import Dict, List, Optional, Set, Tuple
 
 logger = logging.getLogger("bms_monitor.theatre_profiler")
 
@@ -494,6 +494,17 @@ class TheatreProfiler:
                     results.append(t_name)
                     break
         return results
+
+    def get_paginated_theatres(self, city: str, page: int = 1, page_size: int = 6) -> Tuple[List[str], int, int]:
+        """Returns (theatres_on_page, current_page, total_pages) for the specified city."""
+        theatres = sorted(list(self.get_theatres_for_city(city).keys()))
+        if not theatres:
+            return [], 1, 1
+        total_pages = max(1, (len(theatres) + page_size - 1) // page_size)
+        current_page = max(1, min(page, total_pages))
+        start_idx = (current_page - 1) * page_size
+        end_idx = start_idx + page_size
+        return theatres[start_idx:end_idx], current_page, total_pages
 
     def to_dict(self, city: Optional[str] = None) -> Dict[str, List[str]]:
         if city:

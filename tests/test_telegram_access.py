@@ -434,6 +434,241 @@ async def test_cmd_dates(tmp_path):
     assert "auto-tracking all open dates" in update.message.reply_html.call_args[0][0]
 
 
+@pytest.mark.asyncio
+async def test_cmd_setup_and_city_selection(tmp_path):
+    """Tests /setup opens the city selection step and clicking a city updates city and loads movies."""
+    cfg = Config()
+    cfg.admin_chat_id = "111"
+    cfg.allowed_chat_ids = ["111"]
+    cfg.city = "hyderabad"
+    cfg.save = MagicMock()
+
+    mock_monitor = MagicMock()
+    handler = MonitorTelegramBot(cfg, mock_monitor)
+
+    update = MagicMock()
+    update.effective_user.id = 111
+    update.message.reply_html = AsyncMock()
+    context = MagicMock()
+
+    # Launch /setup
+    await handler.cmd_setup(update, context)
+    update.message.reply_html.assert_called_once()
+    text = update.message.reply_html.call_args[0][0]
+    markup = update.message.reply_html.call_args[1]["reply_markup"]
+    assert "Step 1/5: Select Your City" in text
+    assert any(btn.text and "Hyderabad" in btn.text for row in markup.inline_keyboard for btn in row)
+
+    # Click city Bengaluru
+    update_cb = MagicMock()
+    update_cb.effective_user.id = 111
+    update_cb.callback_query.data = "wiz:c:bengaluru"
+    update_cb.callback_query.answer = AsyncMock()
+    update_cb.callback_query.edit_message_text = AsyncMock()
+
+    await handler.handle_callback(update_cb, context)
+    assert cfg.city == "bengaluru"
+    update_cb.callback_query.edit_message_text.assert_called_once()
+    cb_text = update_cb.callback_query.edit_message_text.call_args[0][0]
+    assert "Step 2/5: Select Movie" in cb_text
+    assert "Bengaluru" in cb_text
+
+
+@pytest.mark.asyncio
+async def test_wizard_movie_and_theatre_selection(tmp_path):
+    """Tests selecting a movie and toggling favourite theatres and mode."""
+    cfg = Config()
+    cfg.admin_chat_id = "111"
+    cfg.allowed_chat_ids = ["111"]
+    cfg.city = "hyderabad"
+    cfg.favourite_theatres = []
+    cfg.save = MagicMock()
+
+    mock_monitor = MagicMock()
+    handler = MonitorTelegramBot(cfg, mock_monitor)
+
+    context = MagicMock()
+    sess = handler.get_wizard_session(111)
+
+    # 1. Click movie index 0
+    update_m = MagicMock()
+    update_m.effective_user.id = 111
+    update_m.callback_query.data = "wiz:m:0"
+    update_m.callback_query.answer = AsyncMock()
+    update_m.callback_query.edit_message_text = AsyncMock()
+
+    await handler.handle_callback(update_m, context)
+    assert sess["movie"] == sess["movies"][0]["title"]
+    m_text = update_m.callback_query.edit_message_text.call_args[0][0]
+    assert "Step 3/5: Select Theatres" in m_text
+
+    # 2. Toggle flagship theatre 0
+    update_th = MagicMock()
+    update_th.effective_user.id = 111
+    update_th.callback_query.data = "wiz:th:t:0"
+    update_th.callback_query.answer = AsyncMock()
+    update_th.callback_query.edit_message_text = AsyncMock()
+
+    await handler.handle_callback(update_th, context)
+    assert len(sess["theatres"]) == 1
+
+    # 3. Toggle theatre mode
+    update_mode = MagicMock()
+    update_mode.effective_user.id = 111
+    update_mode.callback_query.data = "wiz:th:mode"
+    update_mode.callback_query.answer = AsyncMock()
+    update_mode.callback_query.edit_message_text = AsyncMock()
+
+    await handler.handle_callback(update_mode, context)
+    assert sess["theatre_mode"] == "all"
+
+
+@pytest.mark.asyncio
+async def test_wizard_format_and_finish_flow(tmp_path):
+    """Tests choosing screen formats, dates, and receiving final configuration card."""
+    cfg = Config()
+    cfg.admin_chat_id = "111"
+    cfg.allowed_chat_ids = ["111"]
+    cfg.city = "hyderabad"
+    cfg.save = MagicMock()
+
+    mock_monitor = MagicMock()
+    mock_monitor.state_manager = MagicMock()
+    handler = MonitorTelegramBot(cfg, mock_monitor)
+
+    context = MagicMock()
+    sess = handler.get_wizard_session(111)
+    sess["movie"] = "Resident Evil"
+    sess["theatres"] = ["AMB Cinemas: Gachibowli"]
+
+    # 1. Pick format 0
+    update_fmt = MagicMock()
+    update_fmt.effective_user.id = 111
+    update_fmt.callback_query.data = "wiz:fmt:t:0"
+    update_fmt.callback_query.answer = AsyncMock()
+    update_fmt.callback_query.edit_message_text = AsyncMock()
+
+    await handler.handle_callback(update_fmt, context)
+    assert len(sess["formats"]) >= 1
+
+    # 2. Pick date option: all
+    update_dt = MagicMock()
+    update_dt.effective_user.id = 111
+    update_dt.callback_query.data = "wiz:dt:all"
+    update_dt.callback_query.answer = AsyncMock()
+    update_dt.callback_query.edit_message_text = AsyncMock()
+
+    await handler.handle_callback(update_dt, context)
+    assert cfg.movie_title == "Resident Evil"
+    assert "AMB Cinemas: Gachibowli" in cfg.favourite_theatres
+    assert cfg.save.called
+    fin_text = update_dt.callback_query.edit_message_text.call_args[0][0]
+    assert "Ticket Alert Configured & Active" in fin_text
+
+
+@pytest.mark.asyncio
+async def test_all_theatres_browser_and_toggle(tmp_path):
+    """Tests /all_theatres command, page navigation, and 1-tap theatre addition."""
+    cfg = Config()
+    cfg.admin_chat_id = "111"
+    cfg.allowed_chat_ids = ["111"]
+    cfg.city = "hyderabad"
+    cfg.favourite_theatres = []
+    cfg.save = MagicMock()
+
+    mock_monitor = MagicMock()
+    handler = MonitorTelegramBot(cfg, mock_monitor)
+
+    context = MagicMock()
+    update = MagicMock()
+    update.effective_user.id = 111
+    update.message.reply_html = AsyncMock()
+
+    # 1. Launch /all_theatres
+    await handler.cmd_all_theatres(update, context)
+    update.message.reply_html.assert_called_once()
+    view_text = update.message.reply_html.call_args[0][0]
+    assert "All Available Theatres — Hyderabad" in view_text
+    assert "Page 1/" in view_text
+
+    # 2. Toggle theatre 0 on page 1
+    update_tog = MagicMock()
+    update_tog.effective_user.id = 111
+    update_tog.callback_query.data = "allth:t:1:0"
+    update_tog.callback_query.answer = AsyncMock()
+    update_tog.callback_query.edit_message_text = AsyncMock()
+
+    await handler.handle_callback(update_tog, context)
+    assert len(cfg.favourite_theatres) == 1
+    assert cfg.theatre_mode == "favourites"
+
+    # 3. Navigate to page 2
+    update_p2 = MagicMock()
+    update_p2.effective_user.id = 111
+    update_p2.callback_query.data = "allth:p:2"
+    update_p2.callback_query.answer = AsyncMock()
+    update_p2.callback_query.edit_message_text = AsyncMock()
+
+    await handler.handle_callback(update_p2, context)
+    p2_text = update_p2.callback_query.edit_message_text.call_args[0][0]
+    assert "Page 2/" in p2_text
+
+
+@pytest.mark.asyncio
+async def test_interactive_alerts_toggle(tmp_path):
+    """Tests 1-tap toggle of notification switches."""
+    cfg = Config()
+    cfg.admin_chat_id = "111"
+    cfg.allowed_chat_ids = ["111"]
+    cfg.notify_flags.booking_open = True
+    cfg.save = MagicMock()
+
+    mock_monitor = MagicMock()
+    handler = MonitorTelegramBot(cfg, mock_monitor)
+
+    context = MagicMock()
+    update_cb = MagicMock()
+    update_cb.effective_user.id = 111
+    update_cb.callback_query.data = "notif:t:booking_open"
+    update_cb.callback_query.answer = AsyncMock()
+    update_cb.callback_query.edit_message_text = AsyncMock()
+
+    # Toggle booking_open off
+    await handler.handle_callback(update_cb, context)
+    assert cfg.notify_flags.booking_open is False
+    assert cfg.save.called
+
+    # Toggle booking_open back on
+    await handler.handle_callback(update_cb, context)
+    assert cfg.notify_flags.booking_open is True
+
+
+@pytest.mark.asyncio
+async def test_start_menu_renders_wizard_buttons(tmp_path):
+    """Tests /start for an authorized user presents the 1-tap setup wizard button."""
+    cfg = Config()
+    cfg.admin_chat_id = "111"
+    cfg.allowed_chat_ids = ["111", "222"]
+
+    mock_monitor = MagicMock()
+    handler = MonitorTelegramBot(cfg, mock_monitor)
+
+    update = MagicMock()
+    update.effective_user.id = 222
+    update.effective_user.first_name = "Alex"
+    update.message.reply_html = AsyncMock()
+    context = MagicMock()
+
+    await handler.cmd_start(update, context)
+    update.message.reply_html.assert_called_once()
+    markup = update.message.reply_html.call_args[1]["reply_markup"]
+    button_labels = [btn.text for row in markup.inline_keyboard for btn in row]
+    assert any("Setup Wizard" in label for label in button_labels)
+    assert any("All Theatres" in label for label in button_labels)
+    assert any("Alert Settings" in label for label in button_labels)
+
+
+
 
 
 
