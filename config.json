@@ -10,10 +10,11 @@
   "theatre_mode": "favourites",
   "favourite_theatres": [
     "PVR: Atrium Gachibowli, Hyderabad",
-    "AAA Cinemas: Ameerpet",
     "AMB Cinemas: Gachibowli",
     "PVR: Inorbit Mall, Cyberabad",
-    "Prasads Multiplex: Hyderabad"
+    "Prasads Multiplex: Hyderabad",
+    "PVR: Nexus Mall, Kukatpally",
+    "Allu Cinemas: Kokapet"
   ],
   "format_filters": [],
   "auto_track_new_dates": true,

@@ -105,8 +105,16 @@ class StateManager:
             # PVR Inorbit
             if "inorbit" in fav_tokens and "inorbit" in theatre_tokens:
                 return True
-            # AAA Cinemas / Allu Arjun Cinemas
-            if any(a in fav_tokens for a in ["allu", "aaa"]) and any(a in theatre_tokens for a in ["allu", "aaa"]):
+            # PVR Nexus / Nexus Mall
+            if "nexus" in fav_tokens and "nexus" in theatre_tokens:
+                return True
+            # Allu Cinemas Kokapet / AAA Cinemas Kokapet
+            if "kokapet" in fav_tokens:
+                if "kokapet" in theatre_tokens and any(a in theatre_tokens for a in ["allu", "aaa", "asian", "cinemas"]):
+                    return True
+                continue
+            # AAA Cinemas / Allu Arjun Cinemas (non-Kokapet)
+            if "kokapet" not in theatre_tokens and any(a in fav_tokens for a in ["allu", "aaa"]) and any(a in theatre_tokens for a in ["allu", "aaa"]):
                 return True
             # AMB Cinemas (Mahesh Babu)
             if any(a in fav_tokens for a in ["amb", "mahesh"]) and any(a in theatre_tokens for a in ["amb", "mahesh"]):

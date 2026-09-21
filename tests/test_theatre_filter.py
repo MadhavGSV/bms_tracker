@@ -115,3 +115,20 @@ def test_theatre_aliases_allu_and_mahesh():
     assert mgr.is_theatre_favourite("Random Cinema: Uppal", ["Allu Cinemas", "AMB"]) is False
 
 
+def test_theatre_nexus_and_kokapet():
+    """Verify that Nexus and Kokapet match accurately while Ameerpet does not match Kokapet."""
+    mgr = StateManager()
+
+    # PVR Nexus
+    assert mgr.is_theatre_favourite("PVR: Nexus Mall, Kukatpally", ["PVR Nexus"]) is True
+    assert mgr.is_theatre_favourite("PVR Nexus Hyderabad", ["PVR: Nexus Mall, Kukatpally"]) is True
+
+    # Kokapet
+    assert mgr.is_theatre_favourite("Allu Cinemas: Kokapet", ["Allu Cinemas: Kokapet"]) is True
+    assert mgr.is_theatre_favourite("AAA Cinemas: Kokapet, Hyderabad", ["Allu Cinemas Kokapet"]) is True
+    assert mgr.is_theatre_favourite("Asian Allu Cinemas: Kokapet", ["Allu Cinemas: Kokapet"]) is True
+
+    # Ameerpet should NOT match when looking specifically for Kokapet
+    assert mgr.is_theatre_favourite("AAA Cinemas: Ameerpet", ["Allu Cinemas: Kokapet"]) is False
+
+

@@ -20,10 +20,11 @@ CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "8157490632")
 
 FAVOURITES = [
     "PVR: Atrium Gachibowli, Hyderabad",
-    "AAA Cinemas: Ameerpet",
     "AMB Cinemas: Gachibowli",
     "PVR: Inorbit Mall, Cyberabad",
-    "Prasads Multiplex: Hyderabad"
+    "Prasads Multiplex: Hyderabad",
+    "PVR: Nexus Mall, Kukatpally",
+    "Allu Cinemas: Kokapet"
 ]
 
 def is_favourite(theatre_name: str) -> bool:
@@ -32,13 +33,15 @@ def is_favourite(theatre_name: str) -> bool:
         fav_lower = fav.lower()
         if "atrium" in fav_lower and "atrium" in name_lower:
             return True
-        if ("aaa" in fav_lower or "allu" in fav_lower) and ("aaa" in name_lower or "allu" in name_lower):
-            return True
         if "amb" in fav_lower and "amb" in name_lower:
             return True
         if "inorbit" in fav_lower and "inorbit" in name_lower:
             return True
         if "prasad" in fav_lower and "prasad" in name_lower:
+            return True
+        if "nexus" in fav_lower and "nexus" in name_lower:
+            return True
+        if "kokapet" in fav_lower and "kokapet" in name_lower:
             return True
     return False
 
@@ -61,7 +64,7 @@ async def main():
     movie_url = "https://in.bookmyshow.com/hyderabad/movies/the-paradise/ET00436621"
     
     try:
-        dates_to_check = ["20260923", "20260924"]
+        dates_to_check = ["20260924"]
         results = {}
         all_dates_found = []
 
@@ -132,12 +135,13 @@ async def main():
             lines.append("📅 *Date: Thursday, 24 September 2026*")
             lines.append("❌ No theatres listed yet for Sep 24.\n")
 
-        # Target 5 Favourites Summary Status
+        # Target 6 Favourites Summary Status
         lines.append("--------------------------------------")
-        lines.append("🎯 *Status of Your 5 Target Theatres:*")
+        lines.append("🎯 *Status of Your 6 Target Theatres:*")
         all_theatres_names_24 = [th.theatre_name for th in (ds_24.theatres.values() if ds_24 else [])]
         for fav in FAVOURITES:
-            matched = any(is_favourite(tname) and fav.split(":")[0].lower() in tname.lower() for tname in all_theatres_names_24)
+            fav_kw = "nexus" if "nexus" in fav.lower() else ("kokapet" if "kokapet" in fav.lower() else ("atrium" if "atrium" in fav.lower() else ("inorbit" if "inorbit" in fav.lower() else ("amb" if "amb" in fav.lower() else "prasad"))))
+            matched = any(is_favourite(tname) and fav_kw in tname.lower() for tname in all_theatres_names_24)
             status_emoji = "✅ TICKETS LIVE" if matched else "⏳ NOT YET RELEASED (Monitoring 24/7)"
             lines.append(f"• *{fav}*: {status_emoji}")
 
