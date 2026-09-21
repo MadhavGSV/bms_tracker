@@ -220,6 +220,26 @@ class BookMyShowMonitor:
 
         logger.info(f"Monitor started. Check interval: {self.config.check_interval_seconds} seconds.")
 
+        # Send live notification to Telegram confirming that cloud monitoring is active
+        theatre_list = "\n".join([f"• {t}" for t in self.config.favourite_theatres])
+        dates_display = ", ".join(self.config.monitored_dates) if self.config.monitored_dates else "All Available Dates"
+        startup_msg = (
+            "🚀 <b>Cloud Monitor Updated & Live!</b>\n\n"
+            f"🎬 <b>Movie:</b> {self.config.movie_title}\n"
+            f"📍 <b>City:</b> {self.config.city.title()} ({self.config.city_code})\n"
+            f"📅 <b>Target Dates:</b> {dates_display}\n"
+            f"🍿 <b>Formats:</b> ALL SHOWS (Zero filters)\n"
+            f"⏱️ <b>Check Interval:</b> Random 3–7 mins (human-like pacing)\n\n"
+            f"🏛️ <b>Monitored Theatres ({len(self.config.favourite_theatres)}):</b>\n"
+            f"{theatre_list}\n\n"
+            "✅ <i>Actively polling BookMyShow on Oracle Cloud. You will receive an instant alert the second tickets drop or shows are added!</i>"
+        )
+        try:
+            await self.notifier.send_raw(startup_msg)
+        except Exception as e:
+            logger.warning(f"Could not send cloud startup notification: {e}")
+
+        import random
         try:
             while not self._stop_event.is_set():
                 if self.is_running:
@@ -228,11 +248,12 @@ class BookMyShowMonitor:
                     except Exception as e:
                         logger.warning(f"Handled check cycle exception: {e}")
 
-                # Wait for check interval or stop event
+                # Human-like random interval between 180s (3m) and 420s (7m)
+                jittered_interval = random.randint(180, 420)
                 try:
                     await asyncio.wait_for(
                         self._stop_event.wait(),
-                        timeout=float(self.config.check_interval_seconds)
+                        timeout=float(jittered_interval)
                     )
                 except asyncio.TimeoutError:
                     pass

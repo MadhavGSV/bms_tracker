@@ -104,37 +104,47 @@ class BookMyShowClient:
             await ctx.close()
 
     async def fetch_available_movies(self) -> List[Dict[str, str]]:
-        """Fetches all movies currently listed on BookMyShow explore page for the city."""
+        """Fetches all movies currently listed across BookMyShow home, explore, and upcoming sections."""
         logger.info(f"Fetching list of movies on BookMyShow {self.city.title()}...")
         ctx, page = await self._create_isolated_page()
         try:
-            url = f"https://in.bookmyshow.com/explore/movies-{self.city}"
-            await page.goto(url, wait_until="domcontentloaded", timeout=45000)
-            await page.wait_for_timeout(3000)
-
-            links = await page.eval_on_selector_all(
-                "a[href*='/movies/']",
-                "els => els.map(e => ({href: e.href, text: e.innerText}))"
-            )
+            urls_to_check = [
+                f"https://in.bookmyshow.com/explore/home/{self.city}",
+                f"https://in.bookmyshow.com/explore/movies-{self.city}",
+                f"https://in.bookmyshow.com/explore/upcoming-movies-{self.city}"
+            ]
             movies = []
             seen = set()
-            for l in links:
-                m = re.search(r"/movies/(?:([^/]+)/)?([^/]+)/(ET\d+)", l["href"])
-                if m:
-                    slug = m.group(2)
-                    ev_id = m.group(3)
-                    if ev_id not in seen:
-                        seen.add(ev_id)
-                        lines = [x.strip() for x in l["text"].split("\n") if x.strip()]
-                        title = lines[0] if lines else slug.replace("-", " ").title()
-                        info = " | ".join(lines[1:]) if len(lines) > 1 else ""
-                        movies.append({
-                            "title": title,
-                            "slug": slug,
-                            "event_id": ev_id,
-                            "url": l["href"],
-                            "info": info
-                        })
+
+            for target_url in urls_to_check:
+                try:
+                    await page.goto(target_url, wait_until="domcontentloaded", timeout=30000)
+                    await page.wait_for_timeout(2000)
+
+                    links = await page.eval_on_selector_all(
+                        "a[href*='/movies/']",
+                        "els => els.map(e => ({href: e.href, text: e.innerText}))"
+                    )
+
+                    for l in links:
+                        m = re.search(r"/movies/(?:([^/]+)/)?([^/]+)/(ET\d+)", l["href"])
+                        if m:
+                            slug = m.group(2)
+                            ev_id = m.group(3)
+                            if ev_id not in seen:
+                                seen.add(ev_id)
+                                lines = [x.strip() for x in l["text"].split("\n") if x.strip()]
+                                title = lines[0] if lines else slug.replace("-", " ").title()
+                                info = " | ".join(lines[1:]) if len(lines) > 1 else ""
+                                movies.append({
+                                    "title": title,
+                                    "slug": slug,
+                                    "event_id": ev_id,
+                                    "url": l["href"],
+                                    "info": info
+                                })
+                except Exception as e:
+                    logger.debug(f"Failed to scan {target_url}: {e}")
 
             # Save to available_movies.json and city-specific cache for user convenience
             if movies:
@@ -156,7 +166,7 @@ class BookMyShowClient:
         """
         Resolves (movie_slug, event_id, direct_url, booking_open).
         If movie_url is provided, parses it directly.
-        Otherwise checks the explore page.
+        Otherwise checks the explore page and probes common slug patterns.
         """
         if movie_url:
             m = re.search(r"/movies/(?:([^/]+)/)?([^/]+)/(?:buytickets/)?(ET\d+)", movie_url)
@@ -172,11 +182,16 @@ class BookMyShowClient:
 
         title_clean = movie_title.lower().strip()
         title_slug = re.sub(r"[^a-zA-Z0-9]+", "-", title_clean).strip("-")
+        core_keywords = [w for w in re.sub(r"[^a-z0-9]", " ", title_clean).split() if w not in {"the", "a", "an", "movie"}]
 
         for mv in movies:
-            text_match = title_clean in mv["title"].lower() or mv["title"].lower() in title_clean
-            href_match = title_slug in mv["slug"].lower()
-            if text_match or href_match:
+            mv_title_lower = mv["title"].lower()
+            mv_slug_lower = mv["slug"].lower()
+            text_match = title_clean in mv_title_lower or mv_title_lower in title_clean
+            href_match = title_slug in mv_slug_lower
+            keyword_match = any(kw in mv_title_lower or kw in mv_slug_lower for kw in core_keywords) if core_keywords else False
+
+            if text_match or href_match or keyword_match:
                 slug = mv["slug"]
                 event_id = mv["event_id"]
                 logger.info(f"Found movie '{movie_title}': slug={slug}, event_id={event_id}")

@@ -228,6 +228,8 @@ class ParadiseMonitor:
         """Starts monitoring loop."""
         logger.info(f"Starting Paradise Monitor for {TARGET_MOVIE}...")
         self.state_manager.load()
+        if not self.state_manager.filepath.exists():
+            self.state_manager.is_first_run = False
         await self.bms_client.initialize()
         await self.send_startup_confirmation()
 
