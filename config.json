@@ -1,21 +1,23 @@
 {
-  "movie_title": "Resident Evil",
+  "movie_title": "The Paradise",
   "movie_url": null,
-  "city": "bengaluru",
-  "city_code": "BANG",
-  "monitored_dates": [],
+  "city": "hyderabad",
+  "city_code": "HYD",
+  "monitored_dates": [
+    "2026-09-23",
+    "2026-09-24"
+  ],
   "theatre_mode": "favourites",
   "favourite_theatres": [
-    "Urvashi Cinema",
-    "PVR: Vega City, Bannerghatta Road",
-    "PVR: Orion Mall, Rajajinagar",
-    "PVR: Forum Mall, Koramangala"
+    "PVR: Atrium Gachibowli, Hyderabad",
+    "AAA Cinemas: Ameerpet",
+    "AMB Cinemas: Gachibowli",
+    "PVR: Inorbit Mall, Cyberabad",
+    "Prasads Multiplex: Hyderabad"
   ],
-  "format_filters": [
-    "Dolby Atmos"
-  ],
+  "format_filters": [],
   "auto_track_new_dates": true,
-  "check_interval_seconds": 300,
+  "check_interval_seconds": 180,
   "min_user_interval_minutes": 5,
   "notify_flags": {
     "new_theatre": true,

@@ -9,12 +9,24 @@ from web_server import create_app
 
 @pytest.fixture
 def client():
+    import shutil
+    from pathlib import Path
+    cfg_path = Path("config.json")
+    backup_path = Path("config.json.bak")
+    if cfg_path.exists():
+        shutil.copyfile(cfg_path, backup_path)
+
     cfg = Config()
     cfg.movie_title = "Resident Evil"
     cfg.format_filters = ["Dolby Atmos"]
     monitor = BookMyShowMonitor(cfg)
     app = create_app(monitor)
-    return TestClient(app)
+    test_client = TestClient(app)
+    try:
+        yield test_client
+    finally:
+        if backup_path.exists():
+            shutil.move(backup_path, cfg_path)
 
 
 def test_dashboard_html_served(client):
