@@ -13,10 +13,18 @@ services:
       - MOVIE_TITLE=${MOVIE_TITLE:-}
       - CHECK_INTERVAL_SECONDS=${CHECK_INTERVAL_SECONDS:-300}
     volumes:
-      # Persist configuration, state, and shows across container updates
+      # Persist configuration, state, and code across container updates
       - ./config.json:/app/config.json
       - ./state.json:/app/state.json
       - ./current_shows.json:/app/current_shows.json
       - ./available_movies.json:/app/available_movies.json
+      - ./monitor.py:/app/monitor.py
+      - ./bms_client.py:/app/bms_client.py
+      - ./state_manager.py:/app/state_manager.py
+      - ./paradise_monitor.py:/app/paradise_monitor.py
+      - ./notifier.py:/app/notifier.py
+      - ./theatre_profiler.py:/app/theatre_profiler.py
+      - ./telegram_bot.py:/app/telegram_bot.py
+      - ./main.py:/app/main.py
     shm_size: "1gb"
 
